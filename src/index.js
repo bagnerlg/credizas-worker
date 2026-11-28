@@ -18,6 +18,7 @@ const CASE_PREFIX = "case:";
 const VENDORS_KEY = "config:vendors"; // compatibilidad legado
 import { BDA_ZONES_V233 } from "./bda-zones.js";
 import { buildCreditDashboardComparison } from "./credit-analytics.js";
+import { handleIntegration, integrationIdentity } from "./integration-api.js";
 const SELLER_PREFIX = "seller:";
 const SELLER_FAIL_PREFIX = "sellerfail:";
 const SELLER_COOKIE = "credizas_seller";
@@ -1889,6 +1890,7 @@ async function createAdminToken(env, user) {
 }
 
 async function verifyAdmin(request, env) {
+  const identity=integrationIdentity(request); if(identity)return identity.role==="admin";
   const token = cookieMap(request).credizas_admin;
   if (!token) return false;
   const [payload, sig] = token.split(".");
@@ -1933,6 +1935,7 @@ async function createSellerToken(env, seller) {
 }
 
 async function verifySeller(request, env) {
+  const identity=integrationIdentity(request); if(identity)return identity.role==="seller"?identity.seller:null;
   const token = cookieMap(request)[SELLER_COOKIE];
   if (!token) return null;
   const [payload, sig] = token.split(".");
@@ -3339,9 +3342,16 @@ q("#loginBtn").onclick=async()=>{const r=await fetch("/api/admin/login",{method:
 // -----------------------------
 // WORKER ROUTER
 // -----------------------------
-export default {
-  async fetch(request, env) {
+export default { fetch: routeRequest };
+async function routeRequest(request, env) {
     const url = new URL(request.url);
+    if(url.pathname.startsWith("/api/v1/")||url.pathname==="/api/v1")return handleIntegration(request,env,routeRequest,{
+      getSeller:id=>kvGetJson(env,SELLER_PREFIX+id),
+      rules:()=>({ok:true,states:CASE_STATUSES,processes:CASE_PROCESSES,estado_civil:["SOLTERO","CASADO","VIUDO"],genero:["MASCULINO","FEMENINO"],tipo_vivienda:["PROPIA","VIVE CON FAMILIARES","ARRENDADA","PRESTADA"],nivel_educacion:["PRIMARIA","BÁSICOS","DIVERSIFICADO","UNIVERSIDAD","OTRO"],tipo_nacionalidad:"GUATEMALA",producto_interes:"CCO ELECTRO",ingresos:[...[ ["SALARIO","SALARIO FORMAL","CON DESCUENTO IGSS"],["SALARIO","SALARIO INFORMAL","SIN DESCUENTO IGSS"],["RENTAS","REMESAS","REMESAS"],["RENTAS","JUBILADO","JUBILADO"],["VENTAS","INDEPENDIENTE FORMAL","AMBULANTE"],["VENTAS","INDEPENDIENTE INFORMAL","OFICIO MENOR"] ].map(([fuente,origen,subtipo])=>({fuente,origen,subtipo,sustento:getIncomeSupportPolicy(fuente,origen,subtipo)}))],max_productos:20,max_cantidad_por_linea:99,referencias:3,pdfs_firma:3,cuotas_estimadas:ESTIMATED_INSTALLMENT_RATES,margen:0.10,redondeo:50,enganche_estimado:0.05}),
+      estimate:u=>{const total=Number(u.searchParams.get("total"));const monto=requestedAmountFromCatalogPrice(total);if(!monto||total>20000000000)return json({ok:false,error:"Total comercial inválido."},400);return json({ok:true,total_venta_productos:total,monto_total_solicitado:monto,enganche_precalificacion:prequalificationDownPayment(monto),cuotas_estimadas:estimatedInstallmentsFromAmount(monto),estimado:true});},
+      getCase:async(id,identity)=>{const rec=await loadCaseRecord(env,id);if(!rec)return json({ok:false,error:"Expediente no encontrado."},404);if(identity.role==="seller"&&!sellerOwnsCase(rec,identity.seller))return json({ok:false,error:"Expediente no autorizado."},403);syncLegacyCaseControl(rec);return json({ok:true,case:rec,summary:caseSummary(rec),permissions:{...sellerCasePermissions(rec),closed:caseSummary(rec).cerrado}});},
+      listCases:async(u,identity)=>{if(!env.CREDIZAS_KV)return json({ok:false,error:"KV no configurado."},503);const q=u.searchParams,limit=Number(q.get("limit")||50),cursor=q.get("cursor")||undefined;if(!Number.isInteger(limit)||limit<1||limit>100)return json({ok:false,error:"limit debe estar entre 1 y 100."},400);const page=await env.CREDIZAS_KV.list({prefix:CASE_PREFIX,limit,...(cursor?{cursor}:{})});const rows=(await Promise.all((page.keys||[]).map(k=>kvGetJson(env,k.name)))).filter(Boolean);const needle=(q.get("q")||"").trim().toLowerCase();const cases=rows.filter(r=>identity.role!=="seller"||sellerOwnsCase(r,identity.seller)).map(caseSummary).filter(s=>(!q.get("status")||s.estado===q.get("status"))&&(!q.get("process")||s.proceso===q.get("process"))&&(identity.role!=="admin"||!q.get("seller_id")||s.vendedor_id===q.get("seller_id"))&&(!needle||[s.nombre,s.dpi,s.nit,s.telefono].join(" ").toLowerCase().includes(needle)));return json({ok:true,cases,next_cursor:page.list_complete===false?page.cursor:null,list_complete:page.list_complete!==false});}
+    });
 
     if (request.method === "GET" && url.pathname === "/admin") return html(ADMIN_HTML);
 
@@ -3573,13 +3583,14 @@ export default {
     }
 
     if (request.method === "POST" && url.pathname === "/api/stage3/ratify") {
-      const seller=await verifySeller(request,env);if(!seller)return json({ok:false,error:"No autorizado."},401);const body=await request.json(),rec=await loadCaseRecord(env,String(body?.case_id||""));if(!rec||!sellerOwnsCase(rec,seller))return json({ok:false,error:"Expediente no autorizado."},403);if(stage1State(rec)!=="APROBADA")return json({ok:false,error:"Las cuotas todavía no están habilitadas."},403);rec.stage3=rec.stage3||{status:"PENDIENTE CUOTAS"};if(["CLIENTE NO CONTESTA","CLIENTE NO ENVIA DATOS"].includes(rec.stage3?.status))return json({ok:false,error:"Primero retoma el contacto desde el listado de clientes."},400);const opts=rec.stage3?.quotes?.options||[],idx=Number(body?.selected_index);if(!Number.isInteger(idx)||!opts[idx])return json({ok:false,error:"Selecciona una opción válida."},400);const o=opts[idx];rec.stage3.seller_ratification={confirmed:true,selected_index:idx,term_months:Number(o.term_months),monthly_payment:Number(o.monthly_payment),down_payment:Number(rec.stage3?.quotes?.down_payment||0),note:String(body?.note||"").trim(),seller_id:seller.id,seller:seller.name,confirmed_at:new Date().toISOString()};rec.stage3.status="RATIFICADO";rec.formalizacion_control={...(rec.formalizacion_control||{}),proceso:"FORMALIZACION DE CREDITO",estado:rec.formalizacion_control?.estado||"REQUIERE DATOS",detalle:null};rec.proceso="FORMALIZACION DE CREDITO";rec.estado=rec.formalizacion_control.estado||"REQUIERE DATOS";rec.ultimo_requerimiento="";addCaseHistory(rec,"STAGE3_RATIFICADO","seller",{term_months:o.term_months,monthly_payment:o.monthly_payment,down_payment:Number(rec.stage3?.quotes?.down_payment||0)});await saveCaseRecord(env,rec);return json({ok:true,case:rec,summary:caseSummary(rec)});
+      const seller=await verifySeller(request,env);if(!seller)return json({ok:false,error:"No autorizado."},401);const body=await request.json(),rec=await loadCaseRecord(env,String(body?.case_id||""));if(!rec||!sellerOwnsCase(rec,seller))return json({ok:false,error:"Expediente no autorizado."},403);if(integrationIdentity(request)&&(rec.closed_at||rec.stage2||rec.stage3?.seller_ratification?.confirmed||rec.stage3?.status!=="PENDIENTE RATIFICACION"))return json({ok:false,error:"La oferta no está pendiente de ratificación."},409);if(stage1State(rec)!=="APROBADA")return json({ok:false,error:"Las cuotas todavía no están habilitadas."},403);rec.stage3=rec.stage3||{status:"PENDIENTE CUOTAS"};if(["CLIENTE NO CONTESTA","CLIENTE NO ENVIA DATOS"].includes(rec.stage3?.status))return json({ok:false,error:"Primero retoma el contacto desde el listado de clientes."},400);const opts=rec.stage3?.quotes?.options||[],idx=Number(body?.selected_index);if(!Number.isInteger(idx)||!opts[idx])return json({ok:false,error:"Selecciona una opción válida."},400);const o=opts[idx];rec.stage3.seller_ratification={confirmed:true,selected_index:idx,term_months:Number(o.term_months),monthly_payment:Number(o.monthly_payment),down_payment:Number(rec.stage3?.quotes?.down_payment||0),note:String(body?.note||"").trim(),seller_id:seller.id,seller:seller.name,confirmed_at:new Date().toISOString()};rec.stage3.status="RATIFICADO";rec.formalizacion_control={...(rec.formalizacion_control||{}),proceso:"FORMALIZACION DE CREDITO",estado:rec.formalizacion_control?.estado||"REQUIERE DATOS",detalle:null};rec.proceso="FORMALIZACION DE CREDITO";rec.estado=rec.formalizacion_control.estado||"REQUIERE DATOS";rec.ultimo_requerimiento="";addCaseHistory(rec,"STAGE3_RATIFICADO","seller",{term_months:o.term_months,monthly_payment:o.monthly_payment,down_payment:Number(rec.stage3?.quotes?.down_payment||0)});await saveCaseRecord(env,rec);return json({ok:true,case:rec,summary:caseSummary(rec)});
     }
     if (request.method === "POST" && url.pathname === "/api/stage3/delivery") {
       const seller=await verifySeller(request,env);if(!seller)return json({ok:false,error:"No autorizado."},401);
       try{
         const fd=await request.formData(),id=String(fd.get("case_id")||""),rec=await loadCaseRecord(env,id);
         if(!rec||!sellerOwnsCase(rec,seller))return json({ok:false,error:"Expediente no autorizado."},403);
+        if(integrationIdentity(request)&&rec?.stage3?.status!=="DOCUMENTOS LISTOS")return json({ok:false,error:"El expediente no está pendiente de entrega."},409);
         if((rec?.stage3_documents?.approval_pdfs||[]).length<3)return json({ok:false,error:"El administrador todavía no ha cargado los tres documentos para firma."},403);
         const photo=fd.get("photo"),signed=fd.getAll("signed_documents").filter(x=>x instanceof File&&x.size>0),lat=Number(fd.get("lat")),lng=Number(fd.get("lng"));
         if(!(photo instanceof File)||!String(photo.type||"").startsWith("image/"))return json({ok:false,error:"Sube una selfie o foto final válida del cliente."},400);
@@ -3627,6 +3638,7 @@ export default {
     if (request.method === "POST" && /^\/api\/admin\/stage3\/[^/]+\/finalize$/.test(url.pathname)) {
       if(!(await verifyAdmin(request,env)))return json({ok:false,error:"No autorizado."},401);
       const id=decodeURIComponent(url.pathname.split("/").filter(Boolean)[3]||""),rec=await loadCaseRecord(env,id);if(!rec)return json({ok:false,error:"Expediente no encontrado."},404);
+      if(integrationIdentity(request)&&rec?.stage3?.status!=="EVIDENCIA RECIBIDA")return json({ok:false,error:"El expediente no está pendiente de cierre."},409);
       if(!rec?.stage3?.delivery||(rec?.stage3_documents?.signed_documents||[]).length<1)return json({ok:false,error:"Falta la evidencia final del vendedor."},400);
       rec.stage3.status="CREDITO FINALIZADO CON EXITO";rec.stage3.finalized_at=new Date().toISOString();rec.stage3.finalized_by="admin";addCaseHistory(rec,"STAGE3_FINALIZADO","admin",{});await saveCaseRecord(env,rec);return json({ok:true,case:rec,summary:caseSummary(rec)});
     }
@@ -3737,6 +3749,7 @@ export default {
       }else{
         if(stage1State(rec)!=="APROBADA")return json({ok:false,error:"La Formalización solo puede gestionarse después de aprobar la Precalificación."},400);
         if(!rec?.stage3?.seller_ratification?.confirmed)return json({ok:false,error:"Primero deben enviarse las cuotas reales y el vendedor debe ratificar una opción con el cliente."},400);
+        if(integrationIdentity(request)&&estado==="APROBADA"&&!rec.stage2)return json({ok:false,error:"Primero debe enviarse la Formalización."},409);
         const formal=rec.stage2?.control || rec.formalizacion_control || {proceso:"FORMALIZACION DE CREDITO",estado:"REQUIERE DATOS",detalle:null};
         const prevEstado=formal.estado||"REQUIERE DATOS";
         if(estado==="APROBADA"&&!procede)procede="Paso 3 · Respuesta final del banco, firma y entrega";
@@ -3786,6 +3799,7 @@ export default {
       const id = decodeURIComponent(parts[2]||"");
       const kind = parts[4] === "final" ? "final" : "stage1";
       const pdfBytes = await request.arrayBuffer();
+      if(integrationIdentity(request)&&(pdfBytes.byteLength>15*1024*1024||new TextDecoder().decode(pdfBytes.slice(0,5))!=="%PDF-"))return json({ok:false,error:"PDF inválido o supera 15 MB."},400);
       const rec = await loadCaseRecord(env,id);
       if(!rec)return json({ok:false,error:"Expediente no encontrado."},404);if(!isAdmin&&!sellerOwnsCase(rec,seller))return json({ok:false,error:"Expediente no autorizado."},403);
       if(!isAdmin&&!["SUBIDA","REINGRESADO"].includes(rec.estado))return json({ok:false,error:"El PDF está bloqueado porque el expediente ya está en revisión administrativa."},403);
@@ -4005,8 +4019,10 @@ export default {
         );
 
         const caseId = payload?.expediente?.id || crypto.randomUUID();
+        if(integrationIdentity(request)&&(!/^[A-Za-z0-9_-]{1,128}$/.test(String(caseId))||payload?.control?.revision_humana!==true))return json({ok:false,error:"ID inválido o falta confirmar revisión humana."},400);
         payload.expediente = payload.expediente || {};payload.expediente.id=caseId;
         const existing=await loadCaseRecord(env,caseId);
+        if(integrationIdentity(request)&&!existing&&(!(dpiFrontFile instanceof File)||!(dpiBackFile instanceof File)))return json({ok:false,error:"Envía ambos lados del DPI en multipart."},400);
         let actorSeller=seller;
         if(isAdmin){const sid=String(payload.expediente.vendedor_id||existing?.vendedor_id||"");const sr=sid?await kvGetJson(env,SELLER_PREFIX+sid):null;if(!sr)return json({ok:false,error:"Selecciona un vendedor válido."},400);actorSeller={id:sr.id,name:sr.name}}
         payload.expediente.vendedor=actorSeller.name;payload.expediente.vendedor_id=actorSeller.id;
@@ -4112,6 +4128,7 @@ export default {
         if (!payload?.workflow?.reviewed_by_user) return json({ ok: false, error: "Falta confirmación de revisión humana." }, 400);
         const caseId=payload?.stage1?.expediente?.id||payload?.stage2?.expediente?.id;const existing=await loadCaseRecord(env,caseId);if(!existing)return json({ok:false,error:"Expediente no encontrado."},404);syncLegacyCaseControl(existing);if(!isAdmin&&!sellerOwnsCase(existing,seller))return json({ok:false,error:"Expediente no autorizado."},403);if(existing.estado==="RECHAZADA")return json({ok:false,error:"El expediente está rechazado y cerrado."},403);if(stage1State(existing)!=="APROBADA")return json({ok:false,error:"La Precalificación todavía no está aprobada."},403);if(!existing?.stage3?.seller_ratification?.confirmed)return json({ok:false,error:"Debes ratificar una de las cuotas reales antes de completar la Formalización."},403);if(existing.proceso!=="FORMALIZACION DE CREDITO")return json({ok:false,error:"El administrador todavía no habilita el Paso 2."},403);if(existing?.stage3?.status==="CLIENTE NO ENVIA DATOS")return json({ok:false,error:"Retoma los documentos desde Mis solicitudes antes de continuar."},400);if(!isAdmin&&existing.stage2&&existing.estado!=="REQUIERE DATOS")return json({ok:false,error:"El Paso 2 está bloqueado hasta que el administrador solicite información."},403);
         const s2data=payload?.stage2||{},s1data=existing?.stage1?.data||{},dom=s2data.domicilio||{},dig=s2data.digitacion||{};
+        if(integrationIdentity(request)){const refs=s2data.referencias;if(!Array.isArray(refs)||refs.length!==3||refs.some(r=>!r?.nombre_completo||!r?.parentesco||!/^\d{8}$/.test(String(r.celular||""))||/CONYUGE|CÓNYUGE|ESPOS/i.test(r.parentesco)||r.mayor_edad_confirmado!=="SI"||r.mismo_domicilio!=="NO"||r.certifica_datos!=="SI"||r.localizable!=="SI"))return json({ok:false,error:"Completa tres referencias que cumplan las reglas."},400);payload.stage1=s1data;}
         if(!dom.direccion_completa)return json({ok:false,error:"Hace falta la dirección completa del domicilio."},400);
         const source=s1data?.informacion_complementaria?.fuente_ingresos||"",origin=s1data?.informacion_complementaria?.origen_ingresos||"";
         const companyGroup=(source==="SALARIO"&&origin==="SALARIO FORMAL")||(source==="RENTAS"&&origin==="JUBILADO");
@@ -4134,4 +4151,3 @@ export default {
 
     return json({ ok: false, error: "Not found" }, 404);
   }
-};

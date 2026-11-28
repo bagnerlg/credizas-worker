@@ -99,3 +99,7 @@ El listado de resultados ahora se muestra inmediatamente después de la búsqued
 ## V23.6 — Un único desplegable dentro de cada campo de domicilio
 
 Se corrigió la doble flecha y los botones externos de los campos departamento, municipio, aldea/colonia/barrio/caserío y zona. Ahora una sola flecha interior abre la lista, incluso si el campo ya tiene una selección, y se conserva la búsqueda o escritura manual. Ver `README_V23.6_SELECTORES_DOMICILIO.md`.
+
+## V23.12 — API de integración
+
+Consulta [README_V23.12_API_INTEGRACION.md](README_V23.12_API_INTEGRACION.md) y [contrato API v1](integration/CONTRATO_API_V1.md).

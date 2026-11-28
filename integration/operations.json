@@ -1,0 +1,391 @@
+{
+  "base_path": "/api/v1",
+  "auth": "Bearer",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/me",
+      "role": "both",
+      "scope": "read",
+      "description": "Identidad y permisos"
+    },
+    {
+      "method": "GET",
+      "path": "/operations",
+      "role": "both",
+      "scope": "read",
+      "description": "Operaciones autorizadas"
+    },
+    {
+      "method": "GET",
+      "path": "/cases",
+      "role": "both",
+      "scope": "read",
+      "description": "Listado paginado de expedientes"
+    },
+    {
+      "method": "GET",
+      "path": "/cases/:id",
+      "role": "both",
+      "scope": "read",
+      "description": "Expediente completo, historial y permisos"
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "role": "both",
+      "scope": "read",
+      "description": "Estado del servicio"
+    },
+    {
+      "method": "GET",
+      "path": "/rules",
+      "role": "both",
+      "scope": "read",
+      "description": "Reglas y opciones de formularios"
+    },
+    {
+      "method": "GET",
+      "path": "/estimate",
+      "role": "both",
+      "scope": "read",
+      "description": "Estimación comercial de crédito"
+    },
+    {
+      "method": "GET",
+      "path": "/catalog",
+      "role": "both",
+      "scope": "read",
+      "description": "Catálogo ZasHome"
+    },
+    {
+      "method": "GET",
+      "path": "/coverage/departments",
+      "role": "both",
+      "scope": "read",
+      "description": "Directorio y cobertura BDA"
+    },
+    {
+      "method": "GET",
+      "path": "/coverage/municipalities",
+      "role": "both",
+      "scope": "read",
+      "description": "Directorio y cobertura BDA"
+    },
+    {
+      "method": "GET",
+      "path": "/coverage/towns",
+      "role": "both",
+      "scope": "read",
+      "description": "Directorio y cobertura BDA"
+    },
+    {
+      "method": "GET",
+      "path": "/coverage/zones",
+      "role": "both",
+      "scope": "read",
+      "description": "Directorio y cobertura BDA"
+    },
+    {
+      "method": "GET",
+      "path": "/coverage/check",
+      "role": "both",
+      "scope": "read",
+      "description": "Directorio y cobertura BDA"
+    },
+    {
+      "method": "GET",
+      "path": "/fcb/access",
+      "role": "both",
+      "scope": "read",
+      "description": "Inventario FCB autorizado"
+    },
+    {
+      "method": "GET",
+      "path": "/fcb/products",
+      "role": "both",
+      "scope": "read",
+      "description": "Inventario FCB autorizado"
+    },
+    {
+      "method": "GET",
+      "path": "/location/resolve",
+      "role": "both",
+      "scope": "read",
+      "description": "Resolver ubicación"
+    },
+    {
+      "method": "GET",
+      "path": "/examples",
+      "role": "both",
+      "scope": "read",
+      "description": "Ejemplos documentales"
+    },
+    {
+      "method": "GET",
+      "path": "/examples/:id",
+      "role": "both",
+      "scope": "read",
+      "description": "Descargar ejemplo"
+    },
+    {
+      "method": "GET",
+      "path": "/cases/:id/documents/:id",
+      "role": "both",
+      "scope": "read",
+      "description": "Descargar documento"
+    },
+    {
+      "method": "PUT",
+      "path": "/cases/:id/pdf/stage1",
+      "role": "both",
+      "scope": "write",
+      "description": "Guardar PDF generado por interfaz"
+    },
+    {
+      "method": "PUT",
+      "path": "/cases/:id/pdf/final",
+      "role": "both",
+      "scope": "write",
+      "description": "Guardar PDF generado por interfaz"
+    },
+    {
+      "method": "DELETE",
+      "path": "/cases/:id/draft",
+      "role": "both",
+      "scope": "write",
+      "description": "Borrar borrador de análisis"
+    },
+    {
+      "method": "POST",
+      "path": "/stage1/extract",
+      "role": "both",
+      "scope": "write",
+      "description": "Captura, extracción o envío de etapa"
+    },
+    {
+      "method": "POST",
+      "path": "/stage1/submit",
+      "role": "both",
+      "scope": "write",
+      "description": "Captura, extracción o envío de etapa"
+    },
+    {
+      "method": "POST",
+      "path": "/stage2/extract",
+      "role": "both",
+      "scope": "write",
+      "description": "Captura, extracción o envío de etapa"
+    },
+    {
+      "method": "POST",
+      "path": "/final/submit",
+      "role": "both",
+      "scope": "write",
+      "description": "Captura, extracción o envío de etapa"
+    },
+    {
+      "method": "POST",
+      "path": "/stage3/no-answer",
+      "role": "seller",
+      "scope": "write",
+      "description": "Acción de vendedor"
+    },
+    {
+      "method": "POST",
+      "path": "/stage3/no-documents",
+      "role": "seller",
+      "scope": "write",
+      "description": "Acción de vendedor"
+    },
+    {
+      "method": "POST",
+      "path": "/stage3/resume",
+      "role": "seller",
+      "scope": "write",
+      "description": "Acción de vendedor"
+    },
+    {
+      "method": "POST",
+      "path": "/stage3/ratify",
+      "role": "seller",
+      "scope": "write",
+      "description": "Acción de vendedor"
+    },
+    {
+      "method": "POST",
+      "path": "/stage3/reject",
+      "role": "seller",
+      "scope": "write",
+      "description": "Acción de vendedor"
+    },
+    {
+      "method": "POST",
+      "path": "/stage3/delivery",
+      "role": "seller",
+      "scope": "write",
+      "description": "Acción de vendedor"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/pdf/:id/stage1",
+      "role": "seller",
+      "scope": "read",
+      "description": "Descargar PDF"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/pdf/:id/stage1",
+      "role": "admin",
+      "scope": "read",
+      "description": "Descargar PDF"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/pdf/:id/final",
+      "role": "seller",
+      "scope": "read",
+      "description": "Descargar PDF"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/pdf/:id/final",
+      "role": "admin",
+      "scope": "read",
+      "description": "Descargar PDF"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/sellers",
+      "role": "admin",
+      "scope": "read",
+      "description": "Directorio de asesores"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/analytics",
+      "role": "admin",
+      "scope": "read",
+      "description": "Análisis y departamentos"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/export.xls",
+      "role": "admin",
+      "scope": "read",
+      "description": "Exportación Excel"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/r2-quota",
+      "role": "admin",
+      "scope": "read",
+      "description": "Cuota de archivos"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/coverage/test",
+      "role": "admin",
+      "scope": "read",
+      "description": "Prueba API cobertura"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/fcb/warehouses",
+      "role": "admin",
+      "scope": "read",
+      "description": "Bodegas FCB"
+    },
+    {
+      "method": "GET",
+      "path": "/admin/fcb/access",
+      "role": "admin",
+      "scope": "read",
+      "description": "Permisos FCB"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/fcb/access",
+      "role": "admin",
+      "scope": "write",
+      "description": "Configurar permisos FCB"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/examples/:id",
+      "role": "admin",
+      "scope": "write",
+      "description": "Guardar ejemplo"
+    },
+    {
+      "method": "PATCH",
+      "path": "/admin/cases/:id/control",
+      "role": "admin",
+      "scope": "write",
+      "description": "Revisión humana y estados"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stage3/:id/quotes",
+      "role": "admin",
+      "scope": "write",
+      "description": "Gestión bancaria y cierre"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stage3/:id/bank-request",
+      "role": "admin",
+      "scope": "write",
+      "description": "Gestión bancaria y cierre"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stage3/:id/bank-approval-ocr",
+      "role": "admin",
+      "scope": "write",
+      "description": "Gestión bancaria y cierre"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stage3/:id/bank-approval",
+      "role": "admin",
+      "scope": "write",
+      "description": "Gestión bancaria y cierre"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stage3/:id/documents",
+      "role": "admin",
+      "scope": "write",
+      "description": "Gestión bancaria y cierre"
+    },
+    {
+      "method": "POST",
+      "path": "/admin/stage3/:id/finalize",
+      "role": "admin",
+      "scope": "write",
+      "description": "Gestión bancaria y cierre"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/cases/:id/documents/:id",
+      "role": "admin",
+      "scope": "delete",
+      "description": "Eliminar documento"
+    },
+    {
+      "method": "DELETE",
+      "path": "/admin/cases/:id",
+      "role": "admin",
+      "scope": "delete",
+      "description": "Eliminar expediente completo"
+    },
+    {
+      "method": "POST",
+      "path": "/seller/register",
+      "role": "admin",
+      "scope": "manage_sellers",
+      "description": "Registrar asesor"
+    }
+  ]
+}
