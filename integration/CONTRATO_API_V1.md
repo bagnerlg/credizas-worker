@@ -258,3 +258,8 @@ Prueba local: `node tests/regression-v23.12-integration-api.mjs`. Usa datos fict
 
 ### V23.13 · Respuesta bancaria manual
 En `POST /admin/stage3/{id}/bank-approval-ocr`, el multipart `data` puede incluir `extraction_mode: "manual"` con los mismos seis campos obligatorios y la imagen bancaria. Se almacena `source: MANUAL_REVIEW`, sin simular una lectura exitosa.
+
+
+### V23.14 · Motivos de rechazo
+
+Los resúmenes de expedientes incluyen `rechazos`, un array de objetos `{ etapa, motivo }` para los rechazos vigentes. `etapa` puede ser `Precalificación`, `Formalización` o `Cliente`. Un motivo vacío indica que no hay comentario fiable registrado. No interpretar una espera de respuesta/documentos como rechazo. El listado web del vendedor carga las páginas bajo demanda usando metadata KV; la API v1 conserva su semántica de cursor y filtros de V23.13.

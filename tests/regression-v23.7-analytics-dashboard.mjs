@@ -28,7 +28,7 @@ assert.equal(day.departments.find(r=>r.department==='GUATEMALA').previous,1);
 assert.equal(buildCreditDashboard(cases,{type:'day',period:'2026-11-20',seller_id:'sA'}).metrics.finalizados.current,1);
 assert.equal(buildCreditDashboard(cases,{type:'month',period:'2026-11'}).periods.length,6);
 assert.equal(buildCreditDashboard(cases,{type:'year',period:'2026'}).periods.length,5);
-class KV{db=new Map();calls=0;async get(k){return this.db.get(k)||null}async put(k,v){this.db.set(k,String(v))}async list({prefix='',limit=200,cursor}={}){this.calls++;const all=[...this.db.keys()].filter(k=>k.startsWith(prefix)).sort();const i=Number(cursor||0),end=Math.min(i+limit,all.length);return {keys:all.slice(i,end).map(name=>({name})),list_complete:end===all.length,cursor:end===all.length?undefined:String(end)}}}
+class KV{db=new Map();calls=0;async get(k){return this.db.get(k)||null}async put(k,v){this.db.set(k,String(v))}async list({prefix='',limit=200,cursor}={}){this.calls++;const all=[...this.db.keys()].filter(k=>k.startsWith(prefix)).sort();const i=Number(cursor||0),end=Math.min(i+Math.min(limit,200),all.length);return {keys:all.slice(i,end).map(name=>({name})),list_complete:end===all.length,cursor:end===all.length?undefined:String(end)}}}
 const kv=new KV(),env={CREDIZAS_KV:kv,ADMIN_USER:'admin',ADMIN_PASSWORD:'falsa-contrasena',ADMIN_SESSION_SECRET:'sesion-de-pruebas-larga'};
 for(let i=0;i<230;i++)await kv.put('case:dummy'+String(i).padStart(3,'0'),JSON.stringify({id:'dummy'+i,stage1:{control:{estado:'SUBIDA'}}}));
 for(const r of cases)await kv.put('case:'+r.id,JSON.stringify(r));

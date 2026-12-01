@@ -1112,7 +1112,7 @@ function readCache(env) {
   if(!binding)return null;
   let c=readCaches.get(binding);if(!c){c={epoch:0,values:new Map()};readCaches.set(binding,c)}return c;
 }
-function invalidateReadCache(env,key){const c=readCache(env);if(!c)return;c.epoch++;if(key.startsWith(CASE_PREFIX))c.values.delete("cases");if(key.startsWith(SELLER_PREFIX))c.values.delete("sellers");c.values.delete(key);}
+function invalidateReadCache(env,key){const c=readCache(env);if(!c)return;c.epoch++;if(key.startsWith(CASE_PREFIX)){c.values.delete("cases");c.values.delete("case-directory");for(const k of c.values.keys())if(k.startsWith("seller-case-search:"))c.values.delete(k);}if(key.startsWith(SELLER_PREFIX))c.values.delete("sellers");c.values.delete(key);}
 async function cachedRead(env,key,ttl,loader){
   const c=readCache(env);if(!c)return loader();const hit=c.values.get(key);
   if(hit&&hit.until>Date.now())return structuredClone(hit.value);
@@ -1521,6 +1521,15 @@ function visibleCaseHistory(record) {
   return entries.sort((a,b)=>String(a.at).localeCompare(String(b.at))).slice(-80);
 }
 
+// Mostrar únicamente motivos de rechazos vigentes, nunca requerimientos antiguos.
+function caseRejections(record){
+  const reasons=[];
+  const historical=(event)=>[...(Array.isArray(record.history)?record.history:[])].reverse().find(h=>h?.event===event&&h.to_state==="RECHAZADA")?.detail;
+  if(stage1State(record)==="RECHAZADA")reasons.push({etapa:"Precalificación",motivo:String(stageDetail(record,"PRECALIFICACION")||historical("ADMIN_CONTROL_PRECALIFICACION")||"").trim()});
+  if(formalizationState(record)==="RECHAZADA")reasons.push({etapa:"Formalización",motivo:String(stageDetail(record,"FORMALIZACION DE CREDITO")||historical("ADMIN_CONTROL_FORMALIZACION")||"").trim()});
+  if(record?.stage3?.status==="CREDITO NO ACEPTADO POR CLIENTE")reasons.push({etapa:"Cliente",motivo:String(record.stage3.client_rejection?.note||[...(Array.isArray(record.history)?record.history:[])].reverse().find(h=>h?.event==="STAGE3_RECHAZADO_CLIENTE")?.note||"").trim()});
+  return reasons;
+}
 function caseSummary(record) {
   syncLegacyCaseControl(record);
   const s1 = record?.stage1?.data || {};
@@ -1566,6 +1575,7 @@ function caseSummary(record) {
     detalle_precalificacion: stageDetail(record, "PRECALIFICACION"),
     detalle_formalizacion: stageDetail(record, "FORMALIZACION DE CREDITO"),
     detalle: currentControl?.detalle || record?.ultimo_requerimiento || "",
+    rechazos:caseRejections(record),
     procede: record?.procede_cliente || "",
     cerrado: activeCaseState(record) === "RECHAZADA" || ["CREDITO NO ACEPTADO POR CLIENTE","CREDITO FINALIZADO CON EXITO"].includes(String(record?.stage3?.status || "")),
     pending_for:pendingForCase(record).role,
@@ -1599,27 +1609,68 @@ async function saveCaseRecord(env, record) {
   if (!env.CREDIZAS_KV) return false;
   record.updated_at = new Date().toISOString();
   if (!record.created_at) record.created_at = record.updated_at;
-  await kvPutJson(env, CASE_PREFIX + record.id, record);
+  // La metadata se escribe junto con el expediente: no añade otra operación PUT.
+  const metadata=caseDirectoryMetadata(record);
+  await kvPutJson(env, CASE_PREFIX + record.id, record, metadata?{metadata}:{});
   return true;
 }
 
-// El panel no utiliza el límite de 200 expedientes del listado operativo.
-// Escanea por cursor y falla de forma explícita antes de mostrar métricas parciales.
-async function listAnalyticsCaseRecords(env) {
-  if (!env.CREDIZAS_KV) throw new Error("Cloudflare KV no está configurado.");
-  return cachedRead(env,"cases",60000,async()=>{
-  const records=[];let cursor,iterations=0;
-  do {
-    const page=await env.CREDIZAS_KV.list({prefix:CASE_PREFIX,limit:200,...(cursor?{cursor}:{})});
-    const keys=page.keys||[];
-    for(const item of await kvReadMany(env,keys.map(k=>k.name)))if(item)records.push(item);
-    cursor=page.list_complete===false?page.cursor:null;
-    if(page.list_complete===false&&!cursor)throw new Error("KV no proporcionó cursor para completar las métricas.");
-    iterations++;
-    if(iterations>=40&&cursor)throw new Error("El volumen supera el límite temporal del panel. No se mostrarán cifras parciales.");
-  } while(cursor);
-  return records;
+// Índice compacto en metadata de la misma clave KV; sin DNI, teléfono, nombre del cliente ni documentos.
+function caseDirectoryMetadata(record){
+  const m={v:1,sid:String(record.vendedor_id||""),seller:record.vendedor_id?"":String(record.vendedor||""),updated:String(record.updated_at||record.created_at||"")};
+  // KV admite 1024 bytes de metadata; si un dato histórico excede ese tamaño, usar lectura compatible.
+  return new TextEncoder().encode(JSON.stringify(m)).length<=1000?m:null;
+}
+function validCaseDirectoryMetadata(m){return m?.v===1&&typeof m.sid==="string"&&typeof m.seller==="string"&&typeof m.updated==="string";}
+async function listCaseDirectory(env){
+  if(!env.CREDIZAS_KV)throw new Error("Cloudflare KV no está configurado.");
+  return cachedRead(env,"case-directory",60000,async()=>{
+    const entries=[];let cursor,iterations=0,scanned=0;
+    do{
+      const page=await env.CREDIZAS_KV.list({prefix:CASE_PREFIX,limit:1000,...(cursor?{cursor}:{})});
+      const keys=page.keys||[];scanned+=keys.length;if(scanned>8000)throw new Error("El volumen supera el límite temporal del listado. No se mostrarán cifras parciales.");
+      const legacyKeys=keys.filter(k=>!validCaseDirectoryMetadata(k.metadata)).map(k=>k.name);
+      const legacyValues=await kvReadMany(env,legacyKeys),legacy=new Map(legacyKeys.map((k,i)=>[k,legacyValues[i]]));
+      for(const k of keys){
+        if(validCaseDirectoryMetadata(k.metadata)){entries.push({key:k.name,meta:k.metadata});continue;}
+        const rec=legacy.get(k.name);if(rec)entries.push({key:k.name,meta:{sid:String(rec.vendedor_id||""),seller:String(rec.vendedor||""),updated:String(rec.updated_at||rec.created_at||"")},legacy:rec});
+      }
+      cursor=page.list_complete===false?page.cursor:null;
+      if(page.list_complete===false&&!cursor)throw new Error("KV no proporcionó cursor para completar el listado.");
+      if((++iterations>=40||scanned>=8000)&&cursor)throw new Error("El volumen supera el límite temporal del listado. No se mostrarán cifras parciales.");
+    }while(cursor);
+    return entries;
   });
+}
+async function readDirectoryRecords(env,entries){
+  const missing=entries.filter(e=>!e.legacy),values=await kvReadMany(env,missing.map(e=>e.key));
+  const map=new Map(missing.map((e,i)=>[e.key,values[i]]));
+  return entries.map(e=>e.legacy||map.get(e.key)).filter(Boolean);
+}
+// El panel y Excel requieren datos completos; comparten el directorio, no se ejecutan al abrir el listado del vendedor.
+async function listAnalyticsCaseRecords(env){
+  return cachedRead(env,"cases",60000,async()=>readDirectoryRecords(env,await listCaseDirectory(env)));
+}
+async function sellerCasePage(env,seller,params){
+  const size=Number(params.get("page_size")||20),page=Number(params.get("page")||1);
+  if(!Number.isInteger(size)||size<1||size>100||!Number.isInteger(page)||page<1)return null;
+  const needle=String(params.get("q")||"").trim().toLowerCase();
+  const directory=await listCaseDirectory(env);
+  const owned=directory.filter(e=>sellerOwnsCase({vendedor_id:e.meta.sid,vendedor:e.meta.seller},seller)).sort((a,b)=>b.meta.updated.localeCompare(a.meta.updated)||a.key.localeCompare(b.key));
+  if(needle){
+    // Solo una búsqueda explícita consulta los demás expedientes de ESTE vendedor.
+    // Caché breve para navegar entre páginas de la misma búsqueda.
+    const key="seller-case-search:"+JSON.stringify([seller.id,seller.name,needle]);
+    const matches=await cachedRead(env,key,60000,async()=>{
+      const records=(await readDirectoryRecords(env,owned)).filter(r=>sellerOwnsCase(r,seller));
+      return records.filter(r=>{const b=r.stage1?.data?.datos_basicos||{};return [b.nombre_completo,b.numero_dpi,b.nit,b.numero_celular].join(" ").toLowerCase().includes(needle);});
+    });
+    return paginateCases(matches,params);
+  }
+  const total=owned.length,pages=Math.max(1,Math.ceil(total/size)),current=Math.min(page,pages);
+  const records=(await readDirectoryRecords(env,owned.slice((current-1)*size,current*size))).filter(r=>sellerOwnsCase(r,seller));
+  // Revalidar la propiedad del expediente leído, incluso si el índice se quedó temporalmente desactualizado.
+  return {cases:records.map(caseSummary),pagination:{page:current,page_size:size,total,pages}};
 }
 
 function paginateCases(records,params){
@@ -2383,7 +2434,7 @@ const APP_HTML = String.raw`<!doctype html>
       <div class="home-panel"><h3 style="margin-top:0">Nueva solicitud</h3><p class="muted">Crea una nueva precalificación para un cliente.</p><button type="button" class="primary" id="newCaseBtn">Nueva solicitud</button></div>
       <div class="home-panel"><h3 style="margin-top:0">Buscar mis solicitudes</h3><div class="field"><label>Nombre, DPI, NIT o teléfono</label><input id="caseSearchInput" placeholder="Buscar cliente"></div><button type="button" class="secondary" id="caseSearchBtn" style="margin-top:12px">Buscar</button></div>
     </div>
-    <div class="actions" style="margin-top:12px"><button type="button" class="secondary" id="sellerRefreshBtn">Actualizar solicitudes</button><label><input type="checkbox" id="sellerAutoRefresh"> Actualizar cada 5 min (solo pestaña visible)</label></div><div id="sellerListStatus" class="muted" role="status"></div>
+    <div class="actions" style="margin-top:12px"><button type="button" class="secondary" id="sellerRefreshBtn">Actualizar solicitudes</button><span class="muted">Consulta solo al abrir, buscar, cambiar de página o actualizar.</span></div><div id="sellerListStatus" class="muted" role="status"></div>
     <div id="caseSearchResults" class="case-results" style="margin-top:16px"></div><div class="actions"><button type="button" class="secondary" id="sellerPrevPage" disabled>Anterior</button><span id="sellerPageInfo" class="muted"></span><button type="button" class="secondary" id="sellerNextPage" disabled>Siguiente</button><label>Por página <select id="sellerPageSize"><option>10</option><option selected>20</option><option>50</option></select></label></div>
   </section>
 </section>
@@ -2672,9 +2723,8 @@ function showStage2Submitted(rec){
   q("#pageTitle").textContent="Solicitud fácil de crédito · Paso 2";
   q("#pageSubtitle").textContent="Expediente enviado.";
 }
-let sellerRefreshTimer=null,sellerPage=1,sellerListBusy=false,sellerRetryAt=0,sellerFailures=0,sellerSearchPending=false;
-function startSellerAutoRefresh(){if(sellerRefreshTimer)return;sellerRefreshTimer=setInterval(()=>{if(!adminMode&&sellerSession&&q("#sellerAutoRefresh")?.checked&&!document.hidden&&!q("#screenHome")?.classList.contains("hidden")&&Date.now()>=sellerRetryAt)loadSellerCases().catch(()=>{})},300000)}
-function goHome(){if(adminMode){location.href="/admin";return}if(!sellerSession){showOnly("screenLogin");return}showOnly("screenHome");q("#pageTitle").textContent="CrediZas · Mis solicitudes";q("#pageSubtitle").textContent="Consulta el estado de tus clientes o crea una nueva solicitud.";q("#sellerGreeting").textContent="Vendedor: "+sellerSession.name;sellerPage=1;loadSellerCases();startSellerAutoRefresh()}
+let sellerPage=1,sellerListBusy=false,sellerRetryAt=0,sellerFailures=0,sellerSearchPending=false,sellerSearchTerm="";
+function goHome(){if(adminMode){location.href="/admin";return}if(!sellerSession){showOnly("screenLogin");return}showOnly("screenHome");q("#pageTitle").textContent="CrediZas · Mis solicitudes";q("#pageSubtitle").textContent="Consulta el estado de tus clientes o crea una nueva solicitud.";q("#sellerGreeting").textContent="Vendedor: "+sellerSession.name;sellerPage=1;sellerSearchTerm="";q("#caseSearchInput").value="";if(sellerListBusy){sellerSearchPending=true;return}loadSellerCases()}
 function sellerStateLabel(v){return v==="REQUIERE DATOS"?"REQUIERE INFORMACIÓN":v==="EN REVISION"?"EN REVISIÓN":v}
 function sellerProcessLabel(v){return v==="FORMALIZACION DE CREDITO"?"Formalización de crédito":"Precalificación"}
 function sellerStateClass(v){return v==="APROBADA"?"ok":v==="RECHAZADA"?"bad":v==="REQUIERE DATOS"||v==="REINGRESADO"?"warn":v==="EN REVISION"?"review":""}
@@ -2787,7 +2837,8 @@ async function loadSellerOptions(){try{const r=await fetch("/api/sellers/public"
 async function checkSellerSession(){try{const r=await fetch("/api/seller/me"),d=await r.json();if(r.ok&&d.ok&&d.seller){sellerSession=d.seller;currentSeller=d.seller.name;currentSellerId=d.seller.id;goHome();return true}}catch{}sellerSession=null;currentSeller="";currentSellerId="";showOnly("screenLogin");return false}
 async function sellerLogin(){const seller_id=q("#sellerLoginSelect").value,pin=q("#sellerLoginPin").value;const msg=q("#sellerLoginMsg");if(!seller_id||!/^[0-9]{4}$/.test(pin)){msg.innerHTML='<div class="notice warning">Selecciona vendedor e ingresa un PIN de 4 números.</div>';return}const r=await fetch("/api/seller/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({seller_id,pin})}),d=await r.json();if(!r.ok||!d.ok){msg.innerHTML='<div class="notice bad">'+esc(d.error||"No autorizado")+'</div>';return}sellerSession=d.seller;sellerFailures=0;sellerRetryAt=0;currentSeller=d.seller.name;currentSellerId=d.seller.id;q("#sellerLoginPin").value="";goHome()}
 async function registerSeller(){const name=q("#newSellerName").value.trim(),pin=q("#newSellerPin").value,pin2=q("#newSellerPin2").value,msg=q("#registerSellerMsg");if(name.length<3){msg.innerHTML='<div class="notice warning">Escribe tu nombre completo.</div>';return}if(!/^[0-9]{4}$/.test(pin)||pin!==pin2){msg.innerHTML='<div class="notice warning">El PIN debe tener exactamente 4 números y coincidir.</div>';return}const r=await fetch("/api/seller/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name,pin})}),d=await r.json();if(!r.ok||!d.ok){msg.innerHTML='<div class="notice bad">'+esc(d.error||"No se pudo crear el vendedor")+'</div>';return}sellerSession=d.seller;sellerFailures=0;sellerRetryAt=0;currentSeller=d.seller.name;currentSellerId=d.seller.id;await loadSellerOptions();goHome()}
-async function sellerLogout(){await fetch("/api/seller/logout",{method:"POST"});sellerSession=null;currentSeller="";currentSellerId="";currentCaseId=null;showOnly("screenLogin");q("#pageTitle").textContent="CrediZas · Acceso de vendedor";q("#pageSubtitle").textContent="Ingresa con tu nombre y PIN.";await loadSellerOptions()}
+async function sellerLogout(){await fetch("/api/seller/logout",{method:"POST"});sellerSession=null;sellerSearchTerm="";sellerPage=1;sellerRetryAt=0;sellerFailures=0;q("#caseSearchResults").innerHTML="";q("#caseSearchInput").value="";q("#sellerPageInfo").textContent="";q("#sellerListStatus").textContent="";currentSeller="";currentSellerId="";currentCaseId=null;showOnly("screenLogin");q("#pageTitle").textContent="CrediZas · Acceso de vendedor";q("#pageSubtitle").textContent="Ingresa con tu nombre y PIN.";await loadSellerOptions()}
+function rejectionHtml(c){const reasons=Array.isArray(c.rechazos)?c.rechazos:[];return reasons.map(r=>'<div class="notice bad" style="margin:7px 0 0;overflow-wrap:anywhere;white-space:pre-wrap"><strong>Motivo de rechazo · '+esc(r.etapa)+'</strong><br>'+esc(r.motivo||(r.etapa==="Cliente"?"El cliente rechazó las condiciones; no registró un comentario adicional.":"Sin motivo registrado en este expediente."))+'</div>').join("")}
 function actionForCase(c){if(c.estado_paso3==="CLIENTE NO ENVIA DATOS"&&!c.cerrado&&c.estado_precalificacion==="APROBADA")return{label:"En espera · No envía datos",edit:false,followup:true,documents:true};if(c.estado_paso3==="CLIENTE NO CONTESTA")return{label:"En espera · Cliente no contesta",edit:false,followup:true};if(c.estado_precalificacion==="RECHAZADA"||c.estado_formalizacion==="RECHAZADA"||c.estado_paso3==="CREDITO NO ACEPTADO POR CLIENTE")return{label:"Ver · Cerrada",edit:false,stage3:c.estado_paso3==="CREDITO NO ACEPTADO POR CLIENTE"};if(c.estado_precalificacion==="APROBADA"&&!c.paso3_ratificado)return{label:c.estado_paso3==="PENDIENTE RATIFICACION"?"Ratificar cuotas":"Esperando cuotas",edit:true,stage3:true};if(c.estado_precalificacion==="APROBADA"&&c.paso3_ratificado&&!c.tiene_paso2)return{label:"Completar Paso 2",edit:true};if(c.estado_formalizacion==="APROBADA")return{label:c.estado_paso3==="CREDITO FINALIZADO CON EXITO"?"Ver · Finalizado":"Continuar Paso 3",edit:true,stage3:true};if(c.estado==="REQUIERE DATOS")return{label:"Editar información",edit:true};return{label:"Ver",edit:false}}
 function trackingRank(c){if(c.estado_precalificacion==="RECHAZADA"||c.estado_formalizacion==="RECHAZADA"||c.estado_paso3==="CREDITO NO ACEPTADO POR CLIENTE")return-1;const st=String(c.estado_paso3||"");if(st==="CREDITO FINALIZADO CON EXITO")return 8;if(c.paso3_evidencia||st==="EVIDENCIA RECIBIDA")return 8;if(c.paso3_documentos||st==="DOCUMENTOS LISTOS")return 7;if(c.paso3_banco||st==="RESPUESTA BANCO")return 6;if(c.estado_formalizacion==="APROBADA")return 5;if(c.tiene_paso2)return 4;if(c.paso3_ratificado||st==="RATIFICADO")return 4;if(st==="PENDIENTE RATIFICACION"||c.estado_precalificacion==="APROBADA")return 2;if(c.estado_precalificacion==="APROBADA")return 1;return 0}
 function formatLogDate(v){if(!v)return "Sin fecha";const d=new Date(v);return Number.isNaN(d.getTime())?String(v):d.toLocaleString("es-GT",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})}
@@ -2798,10 +2849,10 @@ function trackingHtml(c){
  const dateOf=(events,fallback)=>{const match=[...h].reverse().find(e=>events.includes(e.event));return match?.at||fallback||null};
  const dates=[c.created_at,c.stage1_submitted_at,dateOf(["STAGE3_CUOTAS_ENVIADAS","STAGE3_CUOTAS_FECHA"]),dateOf(["STAGE3_RATIFICADO","STAGE3_RATIFICACION_FECHA"]),c.stage2_submitted_at,dateOf(["STAGE3_APROBACION_BANCO","STAGE3_BANCO_FECHA"]),dateOf(["STAGE3_DOCUMENTOS_LISTOS","STAGE3_DOCUMENTOS_FECHA"]),dateOf(["STAGE3_EVIDENCIA_FINAL","STAGE3_EVIDENCIA_FECHA"]),dateOf(["STAGE3_FINALIZADO","STAGE3_FIN_FECHA"])];
  return '<div class="credit-track">'+labels.map((x,i)=>'<div class="track-step '+(rejected&&i<=1?'bad':(!rejected&&i<rank?'done':(!rejected&&i===rank?'current':'')))+'">'+esc(x)+(dates[i]?'<div style="font-size:10px;opacity:.85">'+esc(formatLogDate(dates[i]))+'</div>':'')+'</div>').join("")+'</div>'}
-async function loadSellerCases(){if(!sellerSession||sellerListBusy||Date.now()<sellerRetryAt)return;sellerListBusy=true;try{const term=q("#caseSearchInput")?.value.trim()||"",u=new URL("/api/seller/cases",location.origin);if(term)u.searchParams.set("q",term);u.searchParams.set("page",String(sellerPage));u.searchParams.set("page_size",q("#sellerPageSize").value);const r=await fetch(u,{cache:"no-store"}),d=await r.json(),box=q("#caseSearchResults");if(r.status===401){await sellerLogout();return}if(!r.ok)throw new Error(d.error||"No se pudo cargar");sellerFailures=0;sellerRetryAt=0;const pg=d.pagination;sellerPage=pg.page;q("#sellerPageInfo").textContent="Página "+pg.page+" de "+pg.pages+" · "+pg.total+" solicitudes";q("#sellerPrevPage").disabled=pg.page<=1;q("#sellerNextPage").disabled=pg.page>=pg.pages;q("#sellerListStatus").textContent="Actualizado: "+new Date().toLocaleTimeString("es-GT");box.innerHTML=(d.cases||[]).length?(d.cases||[]).map(c=>{const a=actionForCase(c),detail=c.estado==="REQUIERE DATOS"&&c.detalle?'<div class="notice warning" style="margin:7px 0 0"><strong>Información solicitada:</strong> '+esc(c.detalle)+'</div>':'';const p1=c.estado_precalificacion||"SUBIDA",p2=c.estado_formalizacion||"";const statuses='<div class="case-meta"><div class="seller-stage-card"><span class="seller-stage-name">Precalificación</span><span class="seller-state '+sellerStateClass(p1)+'">'+esc(sellerStateLabel(p1))+'</span></div>'+(p2?'<div class="seller-stage-card"><span class="seller-stage-name">Formalización</span><span class="seller-state '+sellerStateClass(p2)+'">'+esc(sellerStateLabel(p2))+'</span></div>':'')+(c.estado_paso3?'<div class="seller-stage-card"><span class="seller-stage-name">Paso 3</span><span class="seller-state '+(c.estado_paso3==="CREDITO FINALIZADO CON EXITO"?'ok':c.estado_paso3==="CREDITO NO ACEPTADO POR CLIENTE"?'bad':'review')+'">'+esc(c.estado_paso3)+'</span></div>':'')+'</div>';return '<div class="case-row"><div style="min-width:0;flex:1"><strong>'+esc(c.nombre||"Sin nombre")+'</strong><span class="muted">DPI '+esc(c.dpi||"")+'</span>'+statuses+trackingHtml(c)+detail+'<div class="msg"><strong>Fecha:</strong> '+esc(formatLogDate(c.updated_at))+' · <strong>Pendiente:</strong> '+esc(c.pending_for||'—')+' · '+esc(c.pending_detail||'')+'</div>'+caseLogHtml(c)+'</div><div class="case-actions">'+(a.followup?'<button type="button" class="yellow" data-resume-contact="'+esc(c.id)+'">'+(a.documents?"Retomar documentos":"Retomar contacto")+'</button>':'<button type="button" class="'+(a.edit?'yellow':'secondary')+'" data-open-case="'+esc(c.id)+'">'+a.label+'</button>')+'</div></div>'}).join(""):'<div class="muted">Todavía no tienes solicitudes.</div>';box.querySelectorAll("[data-open-case]").forEach(b=>b.addEventListener("click",()=>openExistingCase(b.dataset.openCase)));box.querySelectorAll("[data-resume-contact]").forEach(b=>b.addEventListener("click",()=>resumeClientContact(b.dataset.resumeContact,b)))}catch(e){sellerFailures++;sellerRetryAt=Date.now()+Math.min(900000,60000*2**Math.min(sellerFailures-1,4));q("#sellerListStatus").textContent="No se pudo actualizar: "+e.message+". Se conservan los datos anteriores; reintenta después de la pausa."}finally{sellerListBusy=false;if(sellerSearchPending){sellerSearchPending=false;sellerPage=1;loadSellerCases()}}}
+async function loadSellerCases(requestedPage=sellerPage){if(!sellerSession||sellerListBusy||Date.now()<sellerRetryAt)return;sellerListBusy=true;const activeSession=sellerSession;try{const term=sellerSearchTerm,u=new URL("/api/seller/cases",location.origin);if(term)u.searchParams.set("q",term);u.searchParams.set("page",String(requestedPage));u.searchParams.set("page_size",q("#sellerPageSize").value);const r=await fetch(u,{cache:"no-store"}),d=await r.json(),box=q("#caseSearchResults");if(sellerSession!==activeSession)return;if(r.status===401){await sellerLogout();return}if(!r.ok)throw new Error(d.error||"No se pudo cargar");sellerFailures=0;sellerRetryAt=0;if(sellerSearchPending)return;const pg=d.pagination;sellerPage=pg.page;q("#sellerPageInfo").textContent="Página "+pg.page+" de "+pg.pages+" · "+pg.total+" solicitudes";q("#sellerPrevPage").disabled=pg.page<=1;q("#sellerNextPage").disabled=pg.page>=pg.pages;q("#sellerListStatus").textContent="Actualizado: "+new Date().toLocaleTimeString("es-GT");box.innerHTML=(d.cases||[]).length?(d.cases||[]).map(c=>{const a=actionForCase(c),detail=c.estado==="REQUIERE DATOS"&&c.detalle?'<div class="notice warning" style="margin:7px 0 0"><strong>Información solicitada:</strong> '+esc(c.detalle)+'</div>':'';const p1=c.estado_precalificacion||"SUBIDA",p2=c.estado_formalizacion||"";const statuses='<div class="case-meta"><div class="seller-stage-card"><span class="seller-stage-name">Precalificación</span><span class="seller-state '+sellerStateClass(p1)+'">'+esc(sellerStateLabel(p1))+'</span></div>'+(p2?'<div class="seller-stage-card"><span class="seller-stage-name">Formalización</span><span class="seller-state '+sellerStateClass(p2)+'">'+esc(sellerStateLabel(p2))+'</span></div>':'')+(c.estado_paso3?'<div class="seller-stage-card"><span class="seller-stage-name">Paso 3</span><span class="seller-state '+(c.estado_paso3==="CREDITO FINALIZADO CON EXITO"?'ok':c.estado_paso3==="CREDITO NO ACEPTADO POR CLIENTE"?'bad':'review')+'">'+esc(c.estado_paso3)+'</span></div>':'')+'</div>';return '<div class="case-row"><div style="min-width:0;flex:1"><strong>'+esc(c.nombre||"Sin nombre")+'</strong><span class="muted">DPI '+esc(c.dpi||"")+'</span>'+statuses+trackingHtml(c)+rejectionHtml(c)+detail+'<div class="msg"><strong>Fecha:</strong> '+esc(formatLogDate(c.updated_at))+' · <strong>Pendiente:</strong> '+esc(c.pending_for||'—')+' · '+esc(c.pending_detail||'')+'</div>'+caseLogHtml(c)+'</div><div class="case-actions">'+(a.followup?'<button type="button" class="yellow" data-resume-contact="'+esc(c.id)+'">'+(a.documents?"Retomar documentos":"Retomar contacto")+'</button>':'<button type="button" class="'+(a.edit?'yellow':'secondary')+'" data-open-case="'+esc(c.id)+'">'+a.label+'</button>')+'</div></div>'}).join(""):(term?'<div class="muted">No se encontraron solicitudes con esa búsqueda.</div>':'<div class="muted">Todavía no tienes solicitudes.</div>');box.querySelectorAll("[data-open-case]").forEach(b=>b.addEventListener("click",()=>openExistingCase(b.dataset.openCase)));box.querySelectorAll("[data-resume-contact]").forEach(b=>b.addEventListener("click",()=>resumeClientContact(b.dataset.resumeContact,b)))}catch(e){if(sellerSession!==activeSession)return;sellerFailures++;sellerRetryAt=Date.now()+Math.min(900000,60000*2**Math.min(sellerFailures-1,4));q("#sellerListStatus").textContent="No se pudo actualizar: "+e.message+". Se conservan los datos anteriores; reintenta después de la pausa."}finally{sellerListBusy=false;if(sellerSearchPending){sellerSearchPending=false;sellerPage=1;loadSellerCases()}}}
 async function resumeClientContact(id,btn){btn.disabled=true;try{const r=await fetch("/api/stage3/resume",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({case_id:id})}),d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"No se pudo retomar el expediente.");await openExistingCase(id)}catch(e){alert(e.message);btn.disabled=false}}
-function searchCases(){sellerPage=1;if(sellerListBusy){sellerSearchPending=true;return}return loadSellerCases()}
-q("#sellerPrevPage")?.addEventListener("click",()=>{if(!sellerListBusy&&Date.now()>=sellerRetryAt){sellerPage=Math.max(1,sellerPage-1);loadSellerCases()}});q("#sellerNextPage")?.addEventListener("click",()=>{if(!sellerListBusy&&Date.now()>=sellerRetryAt){sellerPage++;loadSellerCases()}});q("#sellerPageSize")?.addEventListener("change",searchCases);q("#sellerRefreshBtn")?.addEventListener("click",()=>loadSellerCases());
+function searchCases(){sellerSearchTerm=q("#caseSearchInput")?.value.trim()||"";sellerPage=1;if(sellerListBusy){sellerSearchPending=true;return}return loadSellerCases()}
+q("#sellerPrevPage")?.addEventListener("click",()=>{if(!sellerListBusy&&Date.now()>=sellerRetryAt){loadSellerCases(Math.max(1,sellerPage-1))}});q("#sellerNextPage")?.addEventListener("click",()=>{if(!sellerListBusy&&Date.now()>=sellerRetryAt){loadSellerCases(sellerPage+1)}});q("#sellerPageSize")?.addEventListener("change",()=>{sellerPage=1;if(sellerListBusy){sellerSearchPending=true;return}loadSellerCases()});q("#sellerRefreshBtn")?.addEventListener("click",()=>loadSellerCases());
 async function openExistingCase(id){
   const endpoint=adminMode?"/api/admin/cases/"+encodeURIComponent(id):"/api/seller/cases/"+encodeURIComponent(id);
   const r=await fetch(endpoint,{cache:"no-store"}),d=await r.json();
@@ -3538,9 +3589,7 @@ async function routeRequest(request, env) {
 
     if (request.method === "GET" && url.pathname === "/api/seller/cases") {
       const seller = await verifySeller(request, env); if(!seller)return json({ok:false,error:"No autorizado."},401);
-      const records = await listCaseRecords(env,{q:url.searchParams.get("q")||"",sort:"updated_desc"});
-      const filtered=records.filter(r=>sellerOwnsCase(r,seller));
-      const page=paginateCases(filtered,url.searchParams);if(!page)return json({ok:false,error:"Paginación inválida."},400);
+      const page=await sellerCasePage(env,seller,url.searchParams);if(!page)return json({ok:false,error:"Paginación inválida."},400);
       return json({ok:true,...page});
     }
 

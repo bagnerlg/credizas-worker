@@ -14,7 +14,7 @@ try:
         page.add_init_script("window.Tesseract={createWorker:async()=>({recognize:async()=>({data:{text:'DPI 1234 56789 0123'}}),setParameters:async()=>{},terminate:async()=>{}})};")
         page.goto(url);expect(page.locator('#sellerLoginSelect option')).to_have_count(2)
         page.locator('#sellerLoginSelect').select_option(index=1);page.locator('#sellerLoginPin').fill('1234');page.locator('#sellerLoginBtn').click()
-        expect(page.locator('#sellerPageInfo')).to_contain_text('37 solicitudes');expect(page.locator('.case-row')).to_have_count(20);expect(page.locator('#sellerAutoRefresh')).not_to_be_checked()
+        expect(page.locator('#sellerPageInfo')).to_contain_text('37 solicitudes');expect(page.locator('.case-row')).to_have_count(20);expect(page.locator('#sellerAutoRefresh')).to_have_count(0)
         page.locator('#sellerNextPage').click();expect(page.locator('#sellerPageInfo')).to_contain_text('Página 2');expect(page.locator('.case-row')).to_have_count(17)
         page.locator('#caseSearchInput').fill('case-34');page.locator('#caseSearchBtn').click();expect(page.locator('.case-row')).to_have_count(1)
         page.locator('#newCaseBtn').click();page.locator('#dpiFront').set_input_files(file);page.locator('#dpiBack').set_input_files(file);expect(page.locator('#analyzeBtn')).to_be_enabled();page.locator('#analyzeBtn').click();expect(page.locator('#formCard')).to_be_visible();expect(page.locator('#extractMsg')).to_contain_text('Tesseract obtuvo texto');expect(page.locator('[name="datos_basicos.numero_dpi"]')).to_have_value('1234567890123')

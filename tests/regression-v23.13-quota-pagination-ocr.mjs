@@ -20,7 +20,7 @@ const now=new Date().toISOString(),record=(id,owner=a)=>({id,vendedor_id:owner.i
 for(let i=0;i<237;i++){const id='case-'+String(i).padStart(3,'0');await kv.put('case:'+id,JSON.stringify(record(id,i<75?a:b)))}
 const startLists=kv.lists,startReads=kv.keysRead;
 const p1=await request('/api/seller/cases?page=1&page_size=20',{cookie:a.cookie});assert.equal(p1.pagination.total,75);assert.equal(p1.cases.length,20);assert.equal(p1.pagination.pages,4);
-const coldReads=kv.keysRead-startReads;assert.equal(kv.lists-startLists,2);assert(kv.bulk>0);
+const coldReads=kv.keysRead-startReads;assert.equal(kv.lists-startLists,1);assert(kv.bulk>0);
 const p2=await request('/api/seller/cases?page=2&page_size=20',{cookie:a.cookie});assert.equal(p2.cases.length,20);assert(!p1.cases.some(x=>p2.cases.some(y=>y.id===x.id)));
 const last=await request('/api/seller/cases?page=999&page_size=20',{cookie:a.cookie});assert.equal(last.pagination.page,4);assert.equal(last.cases.length,15);
 assert.equal((await request('/api/seller/cases?q=case-236',{cookie:a.cookie})).pagination.total,0);
@@ -29,10 +29,10 @@ assert.equal((await request('/api/admin/cases?page_size=50',{cookie:admin})).pag
 await request('/api/seller/cases?page_size=101',{cookie:a.cookie},400);
 let cursor='',seen=[];do{const result=await request('/api/v1/cases?limit=15'+(cursor?'&cursor='+encodeURIComponent(cursor):''),{token});seen.push(...result.cases.map(r=>r.id));cursor=result.next_cursor}while(cursor);assert.equal(seen.length,75);assert.equal(new Set(seen).size,75);assert(seen.every(x=>Number(x.slice(5))<75));
 assert.equal((await request('/api/v1/cases?updated_since=2099-01-01T00:00:00Z',{token})).cases.length,0);
-const listCount=kv.lists;assert.equal(listCount-startLists,2,'Only the initial cold snapshot lists keys');
+const listCount=kv.lists;assert.equal(listCount-startLists,1,'Only the initial cold snapshot lists keys');
 await request('/api/admin/analytics?type=month',{cookie:admin});assert.equal(kv.lists,listCount);
 assert.equal((await call('/api/admin/export.xls',{cookie:admin})).status,200);assert.equal(kv.lists,listCount);
-await request('/api/admin/cases/case-000/control',{cookie:admin,method:'PATCH',body:{etapa:'PRECALIFICACION',estado:'EN REVISION'}});const changed=await request('/api/seller/cases?q=case-000',{cookie:a.cookie});assert.equal(changed.cases[0].estado_precalificacion,'EN REVISION');assert.equal(kv.lists,listCount+2);
+await request('/api/admin/cases/case-000/control',{cookie:admin,method:'PATCH',body:{etapa:'PRECALIFICACION',estado:'EN REVISION'}});const changed=await request('/api/seller/cases?q=case-000',{cookie:a.cookie});assert.equal(changed.cases[0].estado_precalificacion,'EN REVISION');assert.equal(kv.lists,listCount+1);
 // KV quota history read stays bounded without disabling protections.
 let before=kv.keysRead;const quota1=await request('/api/admin/r2-quota',{cookie:admin});assert.equal(quota1.ok,true);const quotaCold=kv.keysRead-before;before=kv.keysRead;await request('/api/admin/r2-quota',{cookie:admin});const quotaWarm=kv.keysRead-before;assert.equal(quotaCold,32);assert.equal(quotaWarm,2);
 // On quota failure no partial response; snapshot invalidated by real mutation.
@@ -56,7 +56,7 @@ const final={workflow:{reviewed_by_user:true},stage1:{expediente:{id:'ready'}},s
 await request('/api/v1/final/submit',{method:'POST',token,body:final});
 const bank=(amount=1000)=>{const fd=new FormData();fd.set('data',JSON.stringify({authorization_number:'123456789012',approved_amount:amount,down_payment:0,term_months:6,monthly_payment:200,response_date:'2026-12-01',extraction_mode:'manual'}));fd.set('image',img());return fd};
 await request('/api/admin/stage3/bank/bank-approval-ocr',{method:'POST',cookie:admin,body:bank('')},400);const approval=await request('/api/admin/stage3/bank/bank-approval-ocr',{method:'POST',cookie:admin,body:bank()});assert.equal(approval.case.stage3.bank_approval.source,'MANUAL_REVIEW');assert.equal(approval.case.stage3.bank_approval.down_payment,0);assert.equal(approval.case.stage3_documents.bank_approval_image.length,1);
-const sellerHtml=await (await call('/')).text(),adminHtml=await (await call('/admin')).text();for(const id of ['sellerPageInfo','sellerPrevPage','sellerNextPage','sellerAutoRefresh','stage1ManualBtn','stage2ManualBtn','bankManualBtn'])assert(sellerHtml.includes('id="'+id+'"'));for(const id of ['adminPageInfo','adminPrevPage','adminNextPage'])assert(adminHtml.includes('id="'+id+'"'));assert(sellerHtml.includes('},300000)'));assert(sellerHtml.includes('!document.hidden'));
+const sellerHtml=await (await call('/')).text(),adminHtml=await (await call('/admin')).text();for(const id of ['sellerPageInfo','sellerPrevPage','sellerNextPage','sellerRefreshBtn','stage1ManualBtn','stage2ManualBtn','bankManualBtn'])assert(sellerHtml.includes('id="'+id+'"'));for(const id of ['adminPageInfo','adminPrevPage','adminNextPage'])assert(adminHtml.includes('id="'+id+'"'));assert(!sellerHtml.includes('id="sellerAutoRefresh"'));assert(!sellerHtml.includes('function startSellerAutoRefresh')); 
 globalThis.fetch=originalFetch;
-console.log(JSON.stringify({cases:237,coldKeysRead:coldReads,listsInitial:2,listsForSubsequentPagesApiAnalyticsExport:0,r2ColdKeys:quotaCold,r2WarmKeys:quotaWarm,stage2CaseWrites:1}));
+console.log(JSON.stringify({cases:237,coldKeysRead:coldReads,listsInitial:1,listsForSubsequentPagesApiAnalyticsExport:0,r2ColdKeys:quotaCold,r2WarmKeys:quotaWarm,stage2CaseWrites:1}));
 console.log('OK V23.13: páginas UI/API, autorización, cache e invalidación, cuota R2, pausa por error, OpenAI ausente y 429, revisión manual, archivos obligatorios, envío y banco.');
