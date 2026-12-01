@@ -1,3 +1,9 @@
+# CrediZas V23.13 — Optimización KV/R2, OCR alternativo y paginación
+
+Continuidad sobre V23.12. Leer `README_V23.13_OPTIMIZACION_KV_OCR_PAGINACION.md` para cambios, limitaciones, pruebas e instalación. Se conserva la API v1 y se actualiza `integration/CONTRATO_API_V1.md`.
+
+---
+
 # CrediZas V23.11 — No envía datos y solicitudes por departamento
 
 Continuidad acumulativa sobre V23.10. Agrega seguimiento recuperable por falta de selfie/documento de domicilio y reportes de solicitudes ingresadas y rechazadas por departamento (cantidad, monto solicitado y tasa de rechazo, rangos A/B). Conserva el reporte de finalizados. Ver `README_V23.11_DOCUMENTOS_Y_DEPARTAMENTOS.md`.

@@ -10,7 +10,7 @@ export function createCrediZasClient({baseUrl,token,sellerId}){
     const headers=new Headers({Authorization:'Bearer '+token,Accept:'application/json'});if(sellerId)headers.set('X-CrediZas-Seller-Id',sellerId);if(confirmDelete)headers.set('X-CrediZas-Confirm-Delete','CONFIRMAR');
     if(body!==undefined&&!(body instanceof FormData)&&!(body instanceof Blob)&&!(body instanceof ArrayBuffer)&&!ArrayBuffer.isView(body)){headers.set('content-type','application/json');body=JSON.stringify(body)}
     const res=await fetch(url,{method,headers,body,redirect:'manual',cache:'no-store',signal:signal||AbortSignal.timeout(120000)});
-    if(!res.ok){const err=await res.json().catch(()=>({error:'Respuesta no disponible'}));throw Object.assign(new Error(err.error||'CrediZas HTTP '+res.status),{status:res.status,code:err.code})}
+    if(!res.ok){const err=await res.json().catch(()=>({error:'Respuesta no disponible'}));throw Object.assign(new Error(err.error||'CrediZas HTTP '+res.status),{status:res.status,code:err.code,retryAfter:res.headers.get("retry-after")})}
     if(res.headers.get('content-type')?.includes('application/json')){const data=await res.json();if(data.ok===false)throw Object.assign(new Error(data.error||'Operación no completada'),{status:res.status});return data;}
     return res; // PDF, imagen o Excel: consumir body en backend.
   }

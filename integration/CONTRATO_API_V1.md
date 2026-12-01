@@ -55,17 +55,19 @@ Todas las rutas de las tablas son relativas a `/api/v1`.
 
 | Método y ruta | Función / parámetros |
 |---|---|
-| GET `/cases` | Listado paginado. `limit` 1–100 (50 por defecto), `cursor`, `q` (nombre/DPI/NIT/celular), `status`, `process`, `seller_id` (solo admin). |
+| GET `/cases` | Listado paginado. `limit` 1–100 (50 por defecto), `cursor`, `q` (nombre/DPI/NIT/celular), `status`, `process`, `seller_id` (solo admin), `updated_since` (fecha ISO inclusiva; filtra cambios conocidos). |
 | GET `/cases/{case_id}` | Expediente completo con `case`, `summary` y `permissions` del vendedor. Admin obtiene la misma ficha completa. |
 | GET `/cases/{case_id}/documents/{doc_id}` | Bytes del documento identificado por su `id` en los grupos de documentos de la ficha. |
 | GET `/seller/pdf/{case_id}/stage1` o `/final` | Descargar PDF P1/P2 propio. |
 | GET `/admin/pdf/{case_id}/stage1` o `/final` | Descargar PDF administrativo. |
 | GET `/admin/sellers` | Asesores activos y sus IDs (admin). |
 | GET `/admin/analytics` | Mismo cálculo del panel: `type=day|month|year`, `start_a`, `end_a`, `start_b`, `end_b`, `seller_id`. |
-| GET `/admin/export.xls` | Exportación Excel existente; `q`, `status`, `process`, `seller_id`, `sort`, `fields`. Conserva el límite del listado legado (200); para lectura completa usar cursor de `/cases`. |
+| GET `/admin/export.xls` | Exportación Excel existente; `q`, `status`, `process`, `seller_id`, `sort`, `fields`. Exporta todos los expedientes del filtro, no solo la página visible; si el escaneo no puede completarse, responde error. |
 | GET `/admin/r2-quota` | Control de cuota de almacenamiento. |
 
-La paginación es por claves KV, no por fecha ni por orden visual. Un filtro puede dejar páginas vacías: **seguir `next_cursor` hasta null**, no detenerse por `cases.length===0`. No garantiza un snapshot atómico. No mezclar `seller_id` de otro asesor con credencial de vendedor. Para recibir una decisión del administrador, consultar `/cases/{case_id}` al abrir el expediente y después cada 10–30 s mientras esté visible, y después de cada escritura. Detener al cerrar la vista. Mostrar actualización manual en errores. No se implementó webhook push, cola, ni SSE. KV puede presentar demora de propagación; no duplicar el envío por una respuesta de red ambigua.
+En V23.13, el listado nuevo filtra por permisos y consulta antes de paginar, ordena por ID, y devuelve un `next_cursor` opaco. Los cursores legados aún se admiten. Seguir `next_cursor` hasta null. La caché de expedientes dura 60 s por instancia caliente; el primer acceso, otro isolate o una escritura de expediente pueden exigir un nuevo escaneo. No es un snapshot atómico ni un registro de eliminaciones. `updated_since` es un filtro del estado actual, no un feed transaccional: usar una ventana solapada (p. ej. 2 minutos), deduplicar por ID y fecha, y reconciliar periódicamente. No mezclar cursores entre filtros o asesores.
+
+Para ZAS IA: consultar detalle `/cases/{case_id}` al abrir y tras acciones de escritura; en vista de detalle visible, evitar sondeos más frecuentes que 60–120 s. Para listas generales, consultar manualmente o cada 5 minutos únicamente si están visibles, centralizando consultas del backend (no una por estación, pestaña y chat). No consultar analytics automáticamente. Ante 429/503 o `TEMPORARY_SERVICE_FAILURE`, respetar `Retry-After` o aplicar backoff exponencial, conservar los datos anteriores como desactualizados y mostrar reintento manual. No reenviar escrituras automáticamente. No se implementó webhook push, cola ni SSE; KV sigue siendo eventualmente consistente.
 
 Campos para la interfaz de seguimiento:
 - `case.stage1.data`, `case.stage1.control`, `case.stage1.submitted_at`: Paso 1 y resolución.
@@ -96,7 +98,7 @@ Campos para la interfaz de seguimiento:
 
 ## Paso 1 · Precalificación
 
-1. `POST /stage1/extract` multipart `dpi_front`, `dpi_back`: devuelve `extraction`, `meta`. No guarda el expediente. Revisión humana obligatoria antes de enviar.
+1. `POST /stage1/extract` multipart `dpi_front`, `dpi_back`: devuelve `extraction`, `meta`. No guarda el expediente. Campo multipart opcional `extraction_mode=manual` omite OpenAI. En caso de error de OpenAI, devuelve HTTP 200 con `meta.extraction_mode=local_ocr`, campos vacíos y calidad no determinada; el consumidor debe ejecutar OCR local (Tesseract) o permitir captura manual. `meta.human_review_required=true`. Revisión humana obligatoria antes de enviar.
 2. `POST /stage1/submit` multipart `payload_json` (JSON serializado), `dpi_front`, `dpi_back`. Para nueva solicitud se requieren ambas imágenes. Para corrección de expediente existente puede enviarse JSON si no cambia DPI; si reemplaza, enviar ambos lados. Usar UUID estable del sistema consumidor y conservar `result.case_id` para todas las etapas. El vendedor no puede modificar expediente de otro aun si cambia `vendedor_id` en JSON.
 3. `PUT /cases/{id}/pdf/stage1` bytes PDF (`application/pdf`, hasta 15 MB) después de guardar P1. El PDF se genera del lado de la interfaz consumidora, igual que el navegador actual; no se genera automáticamente en el Worker. Guardarlo antes de iniciar revisión administrativa.
 
@@ -148,7 +150,7 @@ Consultar nuevamente la ficha tras cada acción; se actualiza la bitácora y los
 
 ## Paso 2 · Formalización
 
-1. `POST /stage2/extract` multipart: `case_id`, `selfie` (imagen), `utility_files` (repetido, máximo 3), `income_files` (repetido, máximo 4, obligatorio según `GET /rules` y clasificación de P1). Guarda los documentos en R2 y extracción en KV. Devuelve `extraction`, `documents`, `meta`. Si falla OCR después de persistir, consultar ficha; no asumir que se perdieron los archivos. Los límites vigentes son 8 MB selfie, 12 MB por documento, 24 MB domicilio total y 30 MB ingresos total.
+1. `POST /stage2/extract` multipart: `case_id`, `selfie` (imagen), `utility_files` (repetido, máximo 3), `income_files` (repetido, máximo 4, obligatorio según `GET /rules` y clasificación de P1). Guarda los documentos en R2 y extracción en KV. Devuelve `extraction`, `documents`, `meta`. Campo multipart opcional `extraction_mode=manual`. Si OpenAI falla, devuelve HTTP 200 con `meta.extraction_mode=local_ocr` y calidad no determinada; conserva los documentos en R2 y el borrador en KV. Se requiere revisión humana y completar datos. El cliente externo ejecuta Tesseract local si está disponible; la captura manual sigue permitida. Un error de autenticación, expediente, archivos obligatorios o persistencia no se convierte en éxito. Los límites vigentes son 8 MB selfie, 12 MB por documento, 24 MB domicilio total y 30 MB ingresos total.
 2. Completar los datos y confirmar revisión humana; `POST /final/submit` JSON:
 
 ```json
@@ -252,3 +254,7 @@ El frontend de la otra aplicación llama solo a sus propias rutas backend; nunca
 HTTP 400 validación, 401 token inválido, 403 permiso/propiedad, 404 ruta o registro, 409 transición incompatible, 429 límite si configurado, 502 integración externa, 503 servicio no configurado, 507 cuota de archivos. Generalmente respuesta JSON `{ok:false,error,code?}`. Algunos errores legados usan 500 para validaciones de procesamiento. Los endpoints binarios devuelven bytes con tipo MIME, no JSON. No usar `response.ok` como única señal; leer también `ok` en JSON. No reintentar escrituras automáticamente; si hay timeout, consultar el expediente por ID antes de repetir. KV tiene consistencia eventual; evitar edición simultánea de un mismo expediente desde dos pantallas. No hay garantía de idempotencia transaccional ni control optimista de concurrencia en esta versión.
 
 Prueba local: `node tests/regression-v23.12-integration-api.mjs`. Usa datos ficticios, KV/R2 en memoria y respuestas simuladas de OpenAI/ZasHome. No realiza despliegues ni envía documentos reales.
+
+
+### V23.13 · Respuesta bancaria manual
+En `POST /admin/stage3/{id}/bank-approval-ocr`, el multipart `data` puede incluir `extraction_mode: "manual"` con los mismos seis campos obligatorios y la imagen bancaria. Se almacena `source: MANUAL_REVIEW`, sin simular una lectura exitosa.

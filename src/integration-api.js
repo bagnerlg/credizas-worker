@@ -73,7 +73,7 @@ export async function handleIntegration(request,env,dispatch,helpers){
     if(path==='/operations')return json({ok:true,version:'1',operations:operations.filter(o=>allowed(o,identity)).map(({regex,...o})=>({...o,path:o.path.replace('\\.','.')}))});
     if(path==='/rules')return json(helpers.rules());
     if(path==='/estimate')return helpers.estimate(url);
-    if(path==='/cases')return await helpers.listCases(url,identity);
+    if(path==='/cases'){try{return await helpers.listCases(url,identity)}catch{const res=fail(503,'TEMPORARY_SERVICE_FAILURE','No se pudo completar el listado. Reintenta más tarde.');res.headers.set('retry-after','60');return res}}
     if(request.method==='GET'&&/^\/cases\/[A-Za-z0-9_-]+$/.test(path))return await helpers.getCase(path.split('/')[2],identity);
     // Do not expose arbitrary routes or mix a browser session with API authority.
     const target=new URL(request.url);target.pathname='/api'+path;
