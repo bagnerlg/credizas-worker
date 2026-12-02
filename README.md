@@ -1,3 +1,9 @@
+# CrediZas V23.15 — Retomar oferta rechazada por cliente
+
+Continuidad sobre V23.14. Retomar solicitud desde Mis solicitudes, regreso a SUBIDA, revisión administrativa y nuevas cuotas. Conserva expediente, archivos, historial y paginación bajo demanda. Ver `README_V23.15_RETOMAR_OFERTA.md`.
+
+---
+
 # CrediZas V23.14 — Motivos de rechazo y paginación bajo demanda
 
 Continuidad sobre V23.13. Motivos de rechazo visibles en Mis solicitudes; lectura por página con directorio KV y compatibilidad histórica. Ver `README_V23.14_MOTIVOS_RECHAZO_PAGINACION_REAL.md`.

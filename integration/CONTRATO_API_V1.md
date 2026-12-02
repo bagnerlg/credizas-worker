@@ -144,7 +144,7 @@ Todas POST JSON, `case_id` obligatorio y `note` opcional:
 | `/stage3/reject` | Cliente rechaza las condiciones. Cierre por rechazo. |
 | `/stage3/no-answer` | Cliente no contesta; pausa recuperable antes de ratificar. |
 | `/stage3/no-documents` | No envía datos; pausa recuperable antes de formalizar (con cuotas). |
-| `/stage3/resume` | Retoma contacto o documentos, según estado existente. |
+| `/stage3/resume` | Retoma contacto, documentos u oferta rechazada por cliente, según estado existente. |
 
 Consultar nuevamente la ficha tras cada acción; se actualiza la bitácora y los indicadores. Si se ratificó y faltan documentos, usar `no-documents`, no `no-answer`.
 
@@ -263,3 +263,14 @@ En `POST /admin/stage3/{id}/bank-approval-ocr`, el multipart `data` puede inclui
 ### V23.14 · Motivos de rechazo
 
 Los resúmenes de expedientes incluyen `rechazos`, un array de objetos `{ etapa, motivo }` para los rechazos vigentes. `etapa` puede ser `Precalificación`, `Formalización` o `Cliente`. Un motivo vacío indica que no hay comentario fiable registrado. No interpretar una espera de respuesta/documentos como rechazo. El listado web del vendedor carga las páginas bajo demanda usando metadata KV; la API v1 conserva su semántica de cursor y filtros de V23.13.
+
+
+### V23.15 · Retomar oferta rechazada
+
+`POST /api/v1/stage3/resume` con `{"case_id":"ID_EXISTENTE"}` (Bearer de vendedor con `write`, propietario del expediente). La operación existente admite también `CREDITO NO ACEPTADO POR CLIENTE` antes de Formalización, sin rechazo administrativo, ratificación ni cierre final.
+
+- Listado/detalle: `summary.puede_retomar_oferta`, `summary.oferta_retomada_at`; detalle del vendedor: `permissions.resume_rejected_offer`.
+- Respuesta: mismo `case.id`; `summary.estado_precalificacion=SUBIDA`, `summary.estado_paso3=SOLICITUD RETOMADA`, `summary.pending_for=ADMINISTRADOR`, `summary.cerrado=false`.
+- El administrador revisa el Paso 1, aprueba y envía nuevas cuotas con las rutas existentes. Las cuotas antiguas se archivan en `case.stage3.offer_resumptions`; no están disponibles para ratificar.
+- Los nuevos datos se consultan mediante las operaciones existentes. No se añade otra ruta, webhook o secreto. El cliente Node.js sigue siendo compatible.
+- Un intento repetido después de retomar devuelve 400; otro asesor recibe 403. No se crean expedientes duplicados. Las limitaciones de consistencia eventual de KV permanecen.

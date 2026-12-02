@@ -83,6 +83,11 @@ function metricEvents(rec){
   add('documentos_retomados',rec?.stage3?.documents_followup?.resumed_at);
   rejection('cliente_rechaza',rec?.stage3?.client_rejection?.rejected_at);
   add('contacto_retomado',rec?.stage3?.client_followup?.resumed_at);
+  for(const old of Array.isArray(rec?.stage3?.offer_resumptions)?rec.stage3.offer_resumptions:[]){
+    add('cuotas_enviadas',old?.previous_quotes?.sent_at);
+    rejection('cliente_rechaza',old?.previous_rejection?.rejected_at);
+    add('contacto_retomado',old?.resumed_at);
+  }
   add('formalizacion_enviada',rec?.stage2?.submitted_at);
   add('banco_registrado',rec?.stage3?.bank_approval?.recorded_at);
   for(const h of Array.isArray(rec?.history)?rec.history:[]){
@@ -92,7 +97,7 @@ function metricEvents(rec){
     if(e==='STAGE3_CLIENTE_NO_CONTESTA')add('cliente_no_responde',h.at);
     if(e==='STAGE2_CLIENTE_NO_ENVIA_DATOS')add('cliente_no_envia_datos',h.at);
     if(e==='STAGE2_DOCUMENTOS_RETOMADOS')add('documentos_retomados',h.at);
-    if(e==='STAGE3_CONTACTO_RETOMADO')add('contacto_retomado',h.at);
+    if(e==='STAGE3_CONTACTO_RETOMADO'||e==='STAGE3_OFERTA_RETOMADA')add('contacto_retomado',h.at);
     if(e==='STAGE3_RECHAZADO_CLIENTE')rejection('cliente_rechaza',h.at);
     if(e==='ADMIN_CONTROL_PRECALIFICACION'&&String(h.to_state||'').toUpperCase()==='RECHAZADA')rejection('precalificacion_rechazada',h.at);
     if(e==='ADMIN_CONTROL_FORMALIZACION'&&String(h.to_state||'').toUpperCase()==='RECHAZADA')rejection('formalizacion_rechazada',h.at);
@@ -143,8 +148,8 @@ export function buildCreditDashboard(records,{type='month',period='',seller_id='
     const startKey=periodKeyFromTimestamp(rec?.created_at||rec?.stage1?.submitted_at,sel.type);
     if(cohorts[startKey]){
       const c=cohorts[startKey],history=Array.isArray(rec?.history)?rec.history:[];
-      const pre=rec?.stage1?.control?.estado==='APROBADA'||history.some(h=>h.event==='ADMIN_CONTROL_PRECALIFICACION'&&h.to_state==='APROBADA')||Boolean(rec?.stage3?.quotes?.options?.length)||Boolean(rec?.stage2);
-      const hasOffer=Boolean(rec?.stage3?.quotes?.options?.length)||history.some(h=>h.event==='STAGE3_CUOTAS_ENVIADAS');
+      const pre=rec?.stage1?.control?.estado==='APROBADA'||history.some(h=>h.event==='ADMIN_CONTROL_PRECALIFICACION'&&h.to_state==='APROBADA')||(Boolean(rec?.stage3?.quotes?.options?.length)||Boolean(rec?.stage3?.offer_resumptions?.some(o=>o.previous_quotes?.options?.length)))||Boolean(rec?.stage2);
+      const hasOffer=(Boolean(rec?.stage3?.quotes?.options?.length)||Boolean(rec?.stage3?.offer_resumptions?.some(o=>o.previous_quotes?.options?.length)))||history.some(h=>h.event==='STAGE3_CUOTAS_ENVIADAS');
       const accepted=Boolean(rec?.stage3?.seller_ratification?.confirmed)||history.some(h=>h.event==='STAGE3_RATIFICADO');
       const formalized=Boolean(rec?.stage2)||history.some(h=>h.event==='STAGE2_SUBIDA'||h.event==='STAGE2_REINGRESADO');
       c.ingresadas++;
@@ -249,8 +254,8 @@ function groupInRange(timestamp,type,range){
 function computedCohort(rec){
   const history=Array.isArray(rec?.history)?rec.history:[];
   return {
-    aprobadas:rec?.stage1?.control?.estado==='APROBADA'||history.some(h=>h.event==='ADMIN_CONTROL_PRECALIFICACION'&&h.to_state==='APROBADA')||Boolean(rec?.stage3?.quotes?.options?.length)||Boolean(rec?.stage2),
-    con_oferta:Boolean(rec?.stage3?.quotes?.options?.length)||history.some(h=>h.event==='STAGE3_CUOTAS_ENVIADAS'),
+    aprobadas:rec?.stage1?.control?.estado==='APROBADA'||history.some(h=>h.event==='ADMIN_CONTROL_PRECALIFICACION'&&h.to_state==='APROBADA')||(Boolean(rec?.stage3?.quotes?.options?.length)||Boolean(rec?.stage3?.offer_resumptions?.some(o=>o.previous_quotes?.options?.length)))||Boolean(rec?.stage2),
+    con_oferta:(Boolean(rec?.stage3?.quotes?.options?.length)||Boolean(rec?.stage3?.offer_resumptions?.some(o=>o.previous_quotes?.options?.length)))||history.some(h=>h.event==='STAGE3_CUOTAS_ENVIADAS'),
     aceptadas:Boolean(rec?.stage3?.seller_ratification?.confirmed)||history.some(h=>h.event==='STAGE3_RATIFICADO'),
     formalizadas:Boolean(rec?.stage2)||history.some(h=>['STAGE2_SUBIDA','STAGE2_REINGRESADO','ADMIN_CREATE_STAGE2'].includes(h.event)),
     finalizadas:String(rec?.stage3?.status||'')==='CREDITO FINALIZADO CON EXITO'
