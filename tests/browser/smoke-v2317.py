@@ -28,7 +28,7 @@ try:
             pg=browser.new_page();pg.set_default_timeout(8000);pg.on('pageerror',lambda e:errors.append(str(e)));pg.expose_function('workerFetch',bridge)
             pg.set_content(markup.replace('<script>', '<script>window.fetch=async (u,o={})=>{const url=new URL(String(u),"https://credizas.test");const r=await window.workerFetch(url.pathname+url.search,o);return new Response(r.body,{status:r.status,headers:{"content-type":"application/json"}})};</script><script>',1))
             return pg
-        page.close();page=mount();page.locator('#adminUser').fill('admin');page.locator('#adminPass').fill('dummy');page.locator('#loginBtn').click();expect(page.locator('#adminApp')).to_be_visible();expect(page.get_by_text('V23.17',exact=True)).to_be_visible()
+        page.close();page=mount();page.locator('#adminUser').fill('admin');page.locator('#adminPass').fill('dummy');page.locator('#loginBtn').click();expect(page.locator('#adminApp')).to_be_visible();expect(page.get_by_text('V23.18',exact=True)).to_be_visible()
         page.locator('#fQ').fill('return-p1');page.locator('#searchBtn').click();row=page.locator('#rows tr').filter(has_text='Cliente return-p1');expect(row).to_have_count(1)
         # Click original Configuración route, not just backend. Blank reason must be visible, no request.
         row.locator('.config-menu summary').first.click();row.locator('[data-edit-steps]').click();editor=row.locator('.stage-control-row').filter(has=page.locator('[data-state-p1-all]'));editor.locator('select').select_option('REQUIERE DATOS');editor.locator('[data-save-stage-all]').click();expect(editor.locator('[data-stage-error]')).to_contain_text('Escribe el detalle');assert not patches

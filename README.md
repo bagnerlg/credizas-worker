@@ -1,3 +1,9 @@
+# CrediZas V23.18 — Configuración persistente de Wrangler
+
+Continuidad sobre V23.17. Conserva variables y secretos del Worker, incorpora la configuración ZASCONTROL de solo lectura y admite bindings JSON nativos y cadenas históricas. Ver `README_V23.18_WRANGLER_CONFIGURACION.md` antes de desplegar.
+
+---
+
 # CrediZas V23.17 — Guardado explícito de Precalificación
 
 Continuidad completa sobre V23.16. Corrige el atributo del botón histórico `data-save-stage-all` (se estaba leyendo `dataset.saveStage` en lugar de `dataset.saveStageAll`), agrega acción directa, detalle en línea, validación de respuesta y errores de KV. Ver `README_V23.17_GUARDADO_PRECALIFICACION.md`.

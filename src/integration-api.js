@@ -48,7 +48,12 @@ const allowed=(op,identity)=>(op.role==='both'||op.role===identity.role)&&identi
 export async function handleIntegration(request,env,dispatch,helpers){
   try{
     if(!env.CREDIZAS_API_KEYS_JSON)return fail(503,'API_DISABLED','API de integración no configurada.');
-    let keys;try{keys=JSON.parse(env.CREDIZAS_API_KEYS_JSON);if(!Array.isArray(keys)||!keys.length||keys.length>200)throw Error();}catch{return fail(503,'API_CONFIG','Configuración de integración inválida.');}
+    let keys;try{
+      const raw=env.CREDIZAS_API_KEYS_JSON;
+      const parsed=typeof raw==='string'?JSON.parse(raw):raw;
+      keys=Array.isArray(parsed)?parsed:(parsed&&typeof parsed==='object'?[parsed]:[]);
+      if(!keys.length||keys.length>200||keys.some(k=>!k||typeof k!=='object'||Array.isArray(k)||typeof k.sha256!=='string'||!(/^[a-f0-9]{64}$/).test(k.sha256)))throw Error();
+    }catch{return fail(503,'API_CONFIG','Configuración de integración inválida.');}
     const token=/^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get('authorization')||'')?.[1];
     if(!token)return fail(401,'INVALID_TOKEN','Bearer Token requerido.');
     const hash=await digest(token),matches=keys.filter(k=>k&&equal(hash,k.sha256));

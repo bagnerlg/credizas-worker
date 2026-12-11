@@ -10,6 +10,8 @@ La API conserva el motor de estados, cálculos, catálogo, coberturas, permisos 
 
 ### Configuración (Cloudflare)
 
+**V23.18:** `CREDIZAS_API_KEYS_JSON` acepta un objeto de credencial o un arreglo, como binding JSON nativo de `vars` o como cadena JSON de un secreto. El archivo `wrangler.jsonc` incluye la entrada de solo lectura de ZASCONTROL suministrada por el propietario (hash, no token). Para incorporar otras credenciales, convertir el objeto en arreglo y conservar todas las entradas vigentes. El archivo es la fuente de verdad de esta variable: `keep_vars: true` preserva variables adicionales del panel, pero no impide que los valores explícitos del archivo sustituyan los del panel. Si se revoca, rota o desactiva una credencial, actualizar también el archivo antes del próximo despliegue; nunca desplegar una copia anterior que la reactive. Los secretos reales permanecen cifrados en Cloudflare. Si se opta por gestionar esta variable como secreto, retirarla de `vars` antes de configurar el secreto y evitar colisiones de nombre.
+
 1. Desplegar V23.12 en el Worker existente. No cambiar bindings ni namespace.
 2. Crear claves localmente, con Node.js 20+:
 
