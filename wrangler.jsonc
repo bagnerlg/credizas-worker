@@ -17,17 +17,19 @@
     }
   ],
   "vars": {
-    "CREDIZAS_API_KEYS_JSON": {
-      "enabled": true,
-      "expires_at": "2027-12-11T21:28:09.5746830Z",
-      "id": "zascontrol-admin-read",
-      "role": "admin",
-      "scopes": [
-        "read"
-      ],
-      "seller_ids": [],
-      "sha256": "657e222060d8c94353b98c57577d350b6280619262006e7097d3cf1837d5f02f"
-    },
+    "CREDIZAS_API_KEYS_JSON": [
+      {
+        "enabled": true,
+        "expires_at": "2027-12-11T21:28:09.5746830Z",
+        "id": "zascontrol-admin-read",
+        "role": "admin",
+        "scopes": [
+          "read"
+        ],
+        "seller_ids": [],
+        "sha256": "657e222060d8c94353b98c57577d350b6280619262006e7097d3cf1837d5f02f"
+      }
+    ],
     "OPENAI_MODEL": "gpt-5.4-mini",
     "IMAGE_DETAIL": "high",
     "PDF_DETAIL": "high",

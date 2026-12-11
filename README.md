@@ -1,3 +1,9 @@
+# CrediZas V23.19 — Arreglo de credenciales API
+
+Continuidad sobre V23.18. Configuración nativa JSON como arreglo, conservando el registro de ZASCONTROL y compatibilidad histórica. Ver `README_V23.19_ARREGLO_CREDENCIALES.md`.
+
+---
+
 # CrediZas V23.18 — Configuración persistente de Wrangler
 
 Continuidad sobre V23.17. Conserva variables y secretos del Worker, incorpora la configuración ZASCONTROL de solo lectura y admite bindings JSON nativos y cadenas históricas. Ver `README_V23.18_WRANGLER_CONFIGURACION.md` antes de desplegar.

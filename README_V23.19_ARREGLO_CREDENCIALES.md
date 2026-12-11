@@ -1,0 +1,11 @@
+# CrediZas V23.19 — Arreglo de credenciales API
+
+Actualización acumulativa sobre V23.18. El archivo `wrangler.jsonc` declara `vars.CREDIZAS_API_KEYS_JSON` como arreglo JSON nativo, inicialmente con la única entrada existente `zascontrol-admin-read`. Se conserva exactamente su hash, ID, rol, alcance, habilitación y fecha de vencimiento. No se genera ni se modifica el Bearer original. El lector de V23.18 ya admite arreglos nativos y serializados, así como objetos individuales históricos; no necesita cambios adicionales.
+
+Para añadir otra aplicación, generar su credencial localmente con `node integration/generate-key.mjs` y añadir el objeto al arreglo existente. Nunca añadir el token original al archivo; solo su hash. Las credenciales tienen permisos independientes. No compartir este paquete públicamente. Antes de desplegar, reconciliar el arreglo con las credenciales vigentes de producción: conservar las adicionales, reflejar revocaciones y rotaciones. `keep_vars: true` conserva variables adicionales, pero los valores explícitos de Wrangler prevalecen sobre los del panel. Los secretos reales permanecen cifrados en Cloudflare. No se incorporan credenciales ficticias a producción.
+
+Se conservan todos los demás valores de Wrangler, las vinculaciones KV/R2, el Worker, las rutas y el motor funcional. Se actualiza el indicador de versión de Administración a V23.19. No hay migraciones ni nuevas variables o secretos. El alcance admin read de ZASCONTROL sigue siendo el del contrato v1 (incluye lectura de expedientes y documentos, no exclusivamente analítica).
+
+Validación local: 20 suites Node de regresión aprobadas, incluida una nueva prueba de arreglo nativo/serializado con varias claves, permisos independientes, desactivación, expiración, duplicados y compatibilidad con objetos individuales. Sintaxis de index.js e integration-api.js aprobada. No se ejecutó Chromium ni se desplegó en Cloudflare; no se verificó el Bearer real.
+
+Despliegue: actualizar el repositorio habitual y usar `npm run deploy` después de reconciliar las claves. Verificar V23.19 en Administración y probar `GET /api/v1/me` desde el backend de ZASCONTROL con su token actual, sin exponerlo ni imprimirlo. El resultado esperado es `key_id: zascontrol-admin-read`, `role: admin`, `scopes: ["read"]`.

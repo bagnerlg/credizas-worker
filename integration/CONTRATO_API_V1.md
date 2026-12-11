@@ -10,9 +10,9 @@ La API conserva el motor de estados, cálculos, catálogo, coberturas, permisos 
 
 ### Configuración (Cloudflare)
 
-**V23.18:** `CREDIZAS_API_KEYS_JSON` acepta un objeto de credencial o un arreglo, como binding JSON nativo de `vars` o como cadena JSON de un secreto. El archivo `wrangler.jsonc` incluye la entrada de solo lectura de ZASCONTROL suministrada por el propietario (hash, no token). Para incorporar otras credenciales, convertir el objeto en arreglo y conservar todas las entradas vigentes. El archivo es la fuente de verdad de esta variable: `keep_vars: true` preserva variables adicionales del panel, pero no impide que los valores explícitos del archivo sustituyan los del panel. Si se revoca, rota o desactiva una credencial, actualizar también el archivo antes del próximo despliegue; nunca desplegar una copia anterior que la reactive. Los secretos reales permanecen cifrados en Cloudflare. Si se opta por gestionar esta variable como secreto, retirarla de `vars` antes de configurar el secreto y evitar colisiones de nombre.
+**V23.19:** `CREDIZAS_API_KEYS_JSON` acepta un objeto de credencial o un arreglo, como binding JSON nativo de `vars` o como cadena JSON de un secreto. El archivo `wrangler.jsonc` incluye la entrada de solo lectura de ZASCONTROL suministrada por el propietario (hash, no token). El archivo declara un arreglo JSON nativo. Para incorporar otras credenciales, añadir entradas al arreglo y conservar todas las entradas vigentes. El archivo es la fuente de verdad de esta variable: `keep_vars: true` preserva variables adicionales del panel, pero no impide que los valores explícitos del archivo sustituyan los del panel. Si se revoca, rota o desactiva una credencial, actualizar también el archivo antes del próximo despliegue; nunca desplegar una copia anterior que la reactive. Los secretos reales permanecen cifrados en Cloudflare. Si se opta por gestionar esta variable como secreto, retirarla de `vars` antes de configurar el secreto y evitar colisiones de nombre.
 
-1. Desplegar V23.12 en el Worker existente. No cambiar bindings ni namespace.
+1. Desplegar V23.19 en el Worker existente. No cambiar bindings ni namespace.
 2. Crear claves localmente, con Node.js 20+:
 
 ```bash
@@ -21,7 +21,7 @@ node integration/generate-key.mjs zasia-admin-read admin read
 node integration/generate-key.mjs zasia-admin-write admin read,write
 ```
 
-El generador muestra el token de 64 caracteres hexadecimales (se guarda solo en el backend consumidor) y una entrada JSON con su SHA-256 (se guarda en Cloudflare). En Settings → Variables and Secrets del Worker, crear el secreto `CREDIZAS_API_KEYS_JSON` con un **arreglo** de las entradas generadas. No pegar tokens reales en el código, repositorio, navegador, logs o chats. No borrar las entradas de otras aplicaciones al rotar una clave.
+El generador muestra el token de 64 caracteres hexadecimales (se guarda solo en el backend consumidor) y una entrada JSON con su SHA-256 (se guarda en Cloudflare). Añadir las entradas generadas al **arreglo** `vars.CREDIZAS_API_KEYS_JSON` de `wrangler.jsonc` y desplegar. Si se prefiere un secreto cifrado en Settings → Variables and Secrets, retirar primero esa variable de `vars` y configurar allí el arreglo serializado; no usar ambos mecanismos a la vez. No pegar tokens reales en el código, repositorio, navegador, logs o chats. No borrar las entradas de otras aplicaciones al rotar una clave.
 
 Ejemplo estructural sin credenciales reales:
 
@@ -32,7 +32,7 @@ Ejemplo estructural sin credenciales reales:
 ]
 ```
 
-`expires_at` opcional acepta una fecha ISO; si vencida o inválida se deniega. `enabled` debe ser `true`. Para desactivar una clave: `enabled:false` o quitar la entrada y actualizar el secreto. La rotación se hace generando un nuevo token y cambiando la configuración de ambas aplicaciones. Las claves no se gestionan desde el panel CrediZas en esta versión. Si el secreto falta, la API v1 responde 503, sin afectar las sesiones existentes.
+`expires_at` opcional acepta una fecha ISO; si vencida o inválida se deniega. `enabled` debe ser `true`. Para desactivar una clave: `enabled:false` o quitar la entrada y actualizar el archivo Wrangler (o el secreto si se eligió ese mecanismo). La rotación se hace generando un nuevo token y cambiando la configuración de ambas aplicaciones. Las claves no se gestionan desde el panel CrediZas en esta versión. Si el secreto falta, la API v1 responde 503, sin afectar las sesiones existentes.
 
 ### Seguridad y roles
 
