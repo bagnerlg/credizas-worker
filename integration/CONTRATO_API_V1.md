@@ -274,3 +274,8 @@ Los resúmenes de expedientes incluyen `rechazos`, un array de objetos `{ etapa,
 - El administrador revisa el Paso 1, aprueba y envía nuevas cuotas con las rutas existentes. Las cuotas antiguas se archivan en `case.stage3.offer_resumptions`; no están disponibles para ratificar.
 - Los nuevos datos se consultan mediante las operaciones existentes. No se añade otra ruta, webhook o secreto. El cliente Node.js sigue siendo compatible.
 - Un intento repetido después de retomar devuelve 400; otro asesor recibe 403. No se crean expedientes duplicados. Las limitaciones de consistencia eventual de KV permanecen.
+
+
+## V23.16: devolución de Precalificación
+
+`PATCH /admin/cases/:id/control` con `etapa: PRECALIFICACION`, `estado: REQUIERE DATOS` y `detalle` permite devolver P1 aun con P2 subida, antes de resolución bancaria/cierre. El vendedor recibe `permissions.edit_stage1`, `permissions.requirement` y reingresa mediante `POST /stage1/submit`. P2 se conserva en pausa; `estado_formalizacion_guardado` informa el estado almacenado. Si cambia el monto se archivan las condiciones previas y se exige nueva ratificación. No se crean expedientes duplicados.

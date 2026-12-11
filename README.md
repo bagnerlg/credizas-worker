@@ -1,3 +1,9 @@
+# CrediZas V23.16 — Corrección de Precalificación con Formalización subida
+
+Continuidad sobre V23.15. Permite devolver P1 al vendedor, conserva P2 y sus documentos, y exige nuevas cuotas si cambia el monto. Ver `README_V23.16_CORRECCION_PRECALIFICACION.md`.
+
+---
+
 # CrediZas V23.15 — Retomar oferta rechazada por cliente
 
 Continuidad sobre V23.14. Retomar solicitud desde Mis solicitudes, regreso a SUBIDA, revisión administrativa y nuevas cuotas. Conserva expediente, archivos, historial y paginación bajo demanda. Ver `README_V23.15_RETOMAR_OFERTA.md`.
