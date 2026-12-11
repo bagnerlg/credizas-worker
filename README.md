@@ -1,3 +1,9 @@
+# CrediZas V23.17 — Guardado explícito de Precalificación
+
+Continuidad completa sobre V23.16. Corrige el atributo del botón histórico `data-save-stage-all` (se estaba leyendo `dataset.saveStage` en lugar de `dataset.saveStageAll`), agrega acción directa, detalle en línea, validación de respuesta y errores de KV. Ver `README_V23.17_GUARDADO_PRECALIFICACION.md`.
+
+---
+
 # CrediZas V23.16 — Corrección de Precalificación con Formalización subida
 
 Continuidad sobre V23.15. Permite devolver P1 al vendedor, conserva P2 y sus documentos, y exige nuevas cuotas si cambia el monto. Ver `README_V23.16_CORRECCION_PRECALIFICACION.md`.
