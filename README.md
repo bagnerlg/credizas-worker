@@ -1,3 +1,9 @@
+# CrediZas V23.20 — Integración gerencial ZASCONTROL
+
+Continuidad sobre V23.19. Tres recursos GET agregados, conciliación actividad/cohorte, snapshots temporales sin escrituras, contrato y verificador PowerShell. Ver `README_V23.20_ZASCONTROL_GERENCIAL.md`.
+
+---
+
 # CrediZas V23.19 — Arreglo de credenciales API
 
 Continuidad sobre V23.18. Configuración nativa JSON como arreglo, conservando el registro de ZASCONTROL y compatibilidad histórica. Ver `README_V23.19_ARREGLO_CREDENCIALES.md`.

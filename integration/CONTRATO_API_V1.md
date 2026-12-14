@@ -1,4 +1,6 @@
-# CrediZas V23.12 · Contrato de integración API v1
+# CrediZas V23.20 · Contrato de integración API v1
+
+**Extensión gerencial V23.20:** se añaden tres operaciones GET administrativas de solo lectura (58 operaciones en total). Ver `CONTRATO_ZASCONTROL_V1.md` para el esquema, conciliación, calidad y verificación. No cambian los endpoints de ZASIA.
 
 ## Arquitectura y alcance
 
@@ -12,7 +14,7 @@ La API conserva el motor de estados, cálculos, catálogo, coberturas, permisos 
 
 **V23.19:** `CREDIZAS_API_KEYS_JSON` acepta un objeto de credencial o un arreglo, como binding JSON nativo de `vars` o como cadena JSON de un secreto. El archivo `wrangler.jsonc` incluye la entrada de solo lectura de ZASCONTROL suministrada por el propietario (hash, no token). El archivo declara un arreglo JSON nativo. Para incorporar otras credenciales, añadir entradas al arreglo y conservar todas las entradas vigentes. El archivo es la fuente de verdad de esta variable: `keep_vars: true` preserva variables adicionales del panel, pero no impide que los valores explícitos del archivo sustituyan los del panel. Si se revoca, rota o desactiva una credencial, actualizar también el archivo antes del próximo despliegue; nunca desplegar una copia anterior que la reactive. Los secretos reales permanecen cifrados en Cloudflare. Si se opta por gestionar esta variable como secreto, retirarla de `vars` antes de configurar el secreto y evitar colisiones de nombre.
 
-1. Desplegar V23.19 en el Worker existente. No cambiar bindings ni namespace.
+1. Desplegar V23.20 en el Worker existente. No cambiar bindings ni namespace.
 2. Crear claves localmente, con Node.js 20+:
 
 ```bash

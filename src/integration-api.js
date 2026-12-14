@@ -26,6 +26,7 @@ export const operations = [
   ...['stage1','final'].flatMap(x=>[route('GET','/seller/pdf/:id/'+x,seller,'read','Descargar PDF'),route('GET','/admin/pdf/:id/'+x,admin,'read','Descargar PDF')]),
   route('GET','/admin/sellers',admin,'read','Directorio de asesores'),
   route('GET','/admin/analytics',admin,'read','Análisis y departamentos'),
+  ...['catalogs','daily-results','cohorts'].map(x=>route('GET','/zascontrol/'+x,admin,'read','Indicadores gerenciales agregados')),
   route('GET','/admin/export\\.xls',admin,'read','Exportación Excel'),
   route('GET','/admin/r2-quota',admin,'read','Cuota de archivos'),
   route('GET','/admin/coverage/test',admin,'read','Prueba API cobertura'),
@@ -76,6 +77,7 @@ export async function handleIntegration(request,env,dispatch,helpers){
     if(op.scope==='delete'&&request.headers.get('x-credizas-confirm-delete')!=='CONFIRMAR')return fail(400,'CONFIRM_DELETE','Confirma explícitamente la eliminación definitiva.');
     if(path==='/me')return json({ok:true,...identity});
     if(path==='/operations')return json({ok:true,version:'1',operations:operations.filter(o=>allowed(o,identity)).map(({regex,...o})=>({...o,path:o.path.replace('\\.','.')}))});
+    if(path.startsWith('/zascontrol/'))return await helpers.zascontrol(url,path);
     if(path==='/rules')return json(helpers.rules());
     if(path==='/estimate')return helpers.estimate(url);
     if(path==='/cases'){try{return await helpers.listCases(url,identity)}catch{const res=fail(503,'TEMPORARY_SERVICE_FAILURE','No se pudo completar el listado. Reintenta más tarde.');res.headers.set('retry-after','60');return res}}

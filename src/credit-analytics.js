@@ -52,7 +52,7 @@ export function shiftPeriod(type,key,delta){
   const p=dt.toISOString().slice(0,10);
   return t==='day'?p:t==='year'?p.slice(0,4):p.slice(0,7);
 }
-function normalizedDepartment(rec){
+export function normalizedDepartment(rec){
   const raw=String(rec?.stage1?.data?.informacion_complementaria?.departamento||'').replace(/\s+/g,' ').trim();
   if(!raw)return 'SIN DEPARTAMENTO';
   const key=raw.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
@@ -61,13 +61,13 @@ function normalizedDepartment(rec){
 }
 // Los rechazos son eventos, no simple estado final. Un expediente puede ser reabierto
 // y rechazado de nuevo; dentro de cada intervalo cuenta como máximo una vez por indicador.
-function rejectionState(rec){
+export function rejectionState(rec){
   const p1=String(rec?.stage1?.control?.estado || (rec?.proceso==='PRECALIFICACION'?rec?.estado:'') || (!rec?.stage1?.control?.estado && rec?.stage1?.decision?.status==='VALIDACION_NEGATIVA'?'RECHAZADA':'')).toUpperCase();
   const p2=String(rec?.stage2?.control?.estado||rec?.formalizacion_control?.estado||(rec?.proceso==='FORMALIZACION DE CREDITO'?rec?.estado:'')).toUpperCase();
   const client=String(rec?.stage3?.status||'')==='CREDITO NO ACEPTADO POR CLIENTE';
   return {p1:p1==='RECHAZADA',p2:p2==='RECHAZADA',client};
 }
-function metricEvents(rec){
+export function metricEvents(rec){
   const ev=[];const add=(metric,at,estimated=false)=>{if(at&&localDateKey(at))ev.push({metric,at,estimated})};
   const rejection=(kind,at,estimated=false)=>{
     add(kind,at,estimated);
@@ -221,7 +221,7 @@ function firstDatedHistory(record,names){
     .map(h=>h.at).sort();
   return hits[0]||null;
 }
-function submissionInfo(record){
+export function submissionInfo(record){
   if(!record?.stage1)return {date:null,source:'none'};
   const historical=firstDatedHistory(record,['STAGE1_SUBIDA','ADMIN_CREATE_STAGE1','STAGE1_REGISTRADA']);
   if(historical)return {date:historical,source:'history'};
@@ -251,7 +251,7 @@ function groupInRange(timestamp,type,range){
   const key=periodKeyFromTimestamp(timestamp,type);
   return key&&key>=range.start&&key<=range.end?key:null;
 }
-function computedCohort(rec){
+export function computedCohort(rec){
   const history=Array.isArray(rec?.history)?rec.history:[];
   return {
     aprobadas:rec?.stage1?.control?.estado==='APROBADA'||history.some(h=>h.event==='ADMIN_CONTROL_PRECALIFICACION'&&h.to_state==='APROBADA')||(Boolean(rec?.stage3?.quotes?.options?.length)||Boolean(rec?.stage3?.offer_resumptions?.some(o=>o.previous_quotes?.options?.length)))||Boolean(rec?.stage2),
@@ -264,7 +264,7 @@ function computedCohort(rec){
 // V23.11 — Cohortes de ingreso por departamento. Las rechazadas son un subconjunto
 // de las ingresadas en el mismo intervalo, según su estado actual. No son eventos
 // de rechazo del intervalo (ese indicador permanece independiente en el embudo).
-function requestedCents(rec){
+export function requestedCents(rec){
   const raw=rec?.stage1?.data?.solicitud?.monto_total_solicitado;
   if(raw===null||raw===undefined||String(raw).trim()==='')return null;
   const n=Number(raw);return Number.isFinite(n)&&n>0&&Number.isSafeInteger(Math.round(n*100))?Math.round(n*100):null;

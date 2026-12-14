@@ -270,6 +270,27 @@
     },
     {
       "method": "GET",
+      "path": "/zascontrol/catalogs",
+      "role": "admin",
+      "scope": "read",
+      "description": "Indicadores gerenciales agregados"
+    },
+    {
+      "method": "GET",
+      "path": "/zascontrol/daily-results",
+      "role": "admin",
+      "scope": "read",
+      "description": "Indicadores gerenciales agregados"
+    },
+    {
+      "method": "GET",
+      "path": "/zascontrol/cohorts",
+      "role": "admin",
+      "scope": "read",
+      "description": "Indicadores gerenciales agregados"
+    },
+    {
+      "method": "GET",
       "path": "/admin/export.xls",
       "role": "admin",
       "scope": "read",
