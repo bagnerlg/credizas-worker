@@ -1,3 +1,9 @@
+# CrediZas V23.24 — Excel de tiempos por expediente
+
+Continuidad sobre V23.23. Control con una fila por expediente y tres etapas en columnas; Resumen por expedientes, Detalle con todos los turnos y observaciones de atrasos históricos. Regla 8 AM y configuración intactas. Ver `README_V23.24_EXCEL_POR_EXPEDIENTE.md`.
+
+---
+
 # CrediZas V23.23 — Control de respuesta a las 8 AM
 
 Continuidad sobre V23.22. Tres compromisos de respuesta con vencimiento a las 08:00 del día siguiente en Guatemala. Excel simplificado, exclusión de firma y entrega, API y Wrangler conservados. Ver `README_V23.23_CONTROL_8AM.md`.

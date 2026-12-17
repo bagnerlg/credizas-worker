@@ -1,0 +1,15 @@
+# CrediZas V23.24 — Excel de tiempos por expediente
+
+Base acumulativa V23.23. Cambio limitado al informe exportable de tiempos y el texto aclaratorio de Análisis. No cambia el motor de medición, los estados, la API V1, la regla 8 AM ni la exclusión de firma/entrega.
+
+## Motivo y comportamiento
+V23.23 exportaba una fila por turno; devoluciones, reingresos, interrupciones e hitos sin fecha suficiente podían generar varias filas del mismo expediente. Esto no equivale a varias solicitudes. En V23.24 la hoja Control agrupa por el identificador estable del expediente, no por el nombre del cliente. Dos créditos reales del mismo cliente permanecen separados. Si faltara identificador, se evita fusionar registros ambiguos.
+
+- Control: una fila por expediente presente en los resultados consultados. Cliente, asesor, ID, prioridad y tres bloques de cinco columnas (situación, recepción, vencimiento 8 AM, respuesta y atraso en horas), más observaciones de historial. Se ordenan primero pendientes atrasadas, pendientes sin fecha fiable y atrasos registrados; no se inventan ceros ni fechas. Sin registro en el período no significa a tiempo.
+- Si hay varios turnos de una etapa, se muestra primero un pendiente (vencido, a tiempo o sin medición); si no existe, el mayor atraso medido; luego la respuesta medible más reciente; por último un turno sin medición o interrumpido. Fechas y atraso corresponden únicamente al turno seleccionado. Las observaciones indican cantidad de turnos, cantidad de atrasos, máximo atraso conocido y cantidad de registros sin medición por etapa. Un turno nuevo no oculta un atraso histórico.
+- Resumen: clasifica una vez cada expediente por etapa según el turno seleccionado. La columna Con algún atraso registrado incluye cualquier atraso histórico observado en el rango, incluso si el turno mostrado está a tiempo; no es una categoría adicional sumable. Un expediente puede figurar en tres etapas, por lo que no se suman sus totales para calcular clientes únicos.
+- Detalle: conserva todas las filas de turnos del reporte original, ordenadas por expediente y etapa. Criterios: explica la metodología. La vista web mantiene sus métricas originales por gestión y advierte la distinción.
+- El Excel se genera con los datos ya consultados: cero nuevas lecturas o escrituras KV y sin llamadas OpenAI. Formato SpreadsheetML .xls, como V23.23; conserva fechas y números tipados y colores de cumplimiento.
+
+## Validación
+24 suites Node, incluida una prueba de 11 turnos del mismo expediente, dos expedientes con igual nombre, turnos pendientes prioritarios y conservación de atrasos históricos y valores desconocidos. Smoke Chromium `tests/browser/smoke-v2324.py`: descarga real, 4 hojas, 20 columnas de Control, identificadores únicos, conciliación de IDs entre Control/Detalle, múltiples turnos preservados, sin peticiones extra al filtrar/paginar/descargar. Wrangler sin modificación. No se han consultado datos reales ni desplegado; XML validado, sin prueba en Excel de escritorio. Las fechas ausentes del historial requieren evidencia para reconstruirlas y no se corrigen artificialmente.
