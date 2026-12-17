@@ -1,3 +1,9 @@
+# CrediZas V23.23 — Control de respuesta a las 8 AM
+
+Continuidad sobre V23.22. Tres compromisos de respuesta con vencimiento a las 08:00 del día siguiente en Guatemala. Excel simplificado, exclusión de firma y entrega, API y Wrangler conservados. Ver `README_V23.23_CONTROL_8AM.md`.
+
+---
+
 # CrediZas V23.22 — Atrasos administrativos en lenguaje claro
 
 Continuidad sobre V23.21. Vista prioritaria de pendientes atrasados y respuestas tardías, resumen por acción, detalle técnico plegable y Excel con hoja Prioridades. Motor de medición, API y Wrangler intactos. Ver `README_V23.22_ATRASOS_ADMINISTRATIVOS.md`.

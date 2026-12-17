@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {nextMorning} from '../src/process-deadlines.js';
+import {buildProcessTiming} from '../src/process-timing.js';
+const at=(day,time)=>`2026-12-${String(day).padStart(2,'0')}T${time}:00-06:00`;
+const event=(event,day,time,to_state)=>({event,at:at(day,time),to_state});
+const now=new Date(at(17,'15:00')),params={from:'2026-12-01',to:'2026-12-17'};
+assert.equal(nextMorning(at(14,'17:00')),'2026-12-15T14:00:00.000Z');
+assert.equal(nextMorning('2026-12-31T23:59:00-06:00'),'2027-01-01T14:00:00.000Z');
+assert.equal(nextMorning('2026-12-05T02:00:00Z'),'2026-12-05T14:00:00.000Z');
+assert.equal(nextMorning(null),null);
+const base={id:'case',vendedor:'Asesor',stage1:{control:{estado:'APROBADA'},data:{datos_basicos:{nombre_completo:'Cliente de prueba'}}},stage2:{control:{estado:'APROBADA'}},stage3:{status:'CREDITO FINALIZADO CON EXITO',quotes:{options:[{}]},seller_ratification:{confirmed:true},bank_approval:{},delivery:{},finalized_at:at(17,'11:00')},stage3_documents:{approval_pdfs:[{},{},{}]},history:[event('STAGE1_SUBIDA',10,'17:00'),event('ADMIN_CONTROL_PRECALIFICACION',11,'07:00','APROBADA'),event('STAGE3_CUOTAS_ENVIADAS',11,'08:00'),event('STAGE3_RATIFICADO',11,'10:00'),event('STAGE2_SUBIDA',12,'09:30'),event('ADMIN_CONTROL_FORMALIZACION',12,'12:00','APROBADA'),event('STAGE3_BANCO_APROBADO',13,'07:00'),event('STAGE3_DOCUMENTOS_LISTOS',13,'10:00'),event('STAGE3_EVIDENCIA_FINAL',16,'09:00'),event('STAGE3_FINALIZADO',17,'11:00')]};
+let d=buildProcessTiming([base],params,now);let rows=d.sla.rows;assert.equal(rows.length,3);let find=p=>rows.find(r=>r.phase===p);assert.equal(find('offer').elapsed_hours,15);assert.equal(find('offer').late,false);assert.equal(find('docs').delay_hours,1.5);assert.equal(find('bankpdf').delay_hours,2);assert.equal(find('bankpdf').admin_hours,5.5);assert.equal(find('bankpdf').shared_hours,19);assert(!JSON.stringify(rows).includes('Evidencia'));
+// A historical interval includes phase beginning before range, so deadline does not restart.
+d=buildProcessTiming([base],{from:'2026-12-11',to:'2026-12-11'},now);assert.equal(d.sla.rows.find(r=>r.phase==='offer').start_at,'2026-12-10T23:00:00.000Z');assert.equal(d.sla.rows.find(r=>r.phase==='docs').status,'Pendiente a tiempo');
+const r={id:'pending',stage1:{control:{estado:'SUBIDA'}},history:[event('STAGE1_SUBIDA',16,'23:45')]};d=buildProcessTiming([r],params,new Date(at(17,'08:01')));assert.equal(d.sla.rows[0].late,true);assert.equal(d.sla.rows[0].delay_hours,.02);assert.equal(d.sla.rows[0].open,true);
+const unknown={id:'unknown',stage1:{control:{estado:'SUBIDA'}},history:[]};assert.equal(buildProcessTiming([unknown],params,now).sla.rows[0].late,null);
+const correction={id:'fix',stage1:{control:{estado:'APROBADA'}},stage3:{quotes:{options:[{}]},seller_ratification:{confirmed:false}},history:[event('STAGE1_SUBIDA',10,'15:00'),event('ADMIN_CONTROL_PRECALIFICACION',11,'07:00','REQUIERE DATOS'),event('STAGE1_REINGRESADO',14,'16:00'),event('ADMIN_CONTROL_PRECALIFICACION',15,'07:00','APROBADA'),event('STAGE3_CUOTAS_ENVIADAS',15,'07:30')]};rows=buildProcessTiming([correction],params,now).sla.rows;assert.equal(rows.filter(r=>r.phase==='offer').length,2);assert(rows.filter(r=>r.phase==='offer').every(r=>!r.late));assert(rows.some(r=>r.phase==='offer'&&r.result==='REQUIERE DATOS'));assert.equal(rows.find(r=>r.phase==='docs').delay_hours,31);
+// No banking PDF yet: keep same deadline from receipt of seller documents.
+const noPdf=structuredClone(base);noPdf.history=noPdf.history.slice(0,7);noPdf.stage3.status='RESPUESTA BANCO';delete noPdf.stage3.finalized_at;delete noPdf.stage3.delivery;delete noPdf.stage3_documents;rows=buildProcessTiming([noPdf],params,now).sla.rows;assert.equal(rows.find(r=>r.phase==='bankpdf').open,true);assert.equal(rows.find(r=>r.phase==='bankpdf').deadline_at,'2026-12-13T14:00:00.000Z');
+// Marking missing documents before ratification must not reset the seller's deadline.
+const noDocs=structuredClone(correction);noDocs.stage3.status='CLIENTE NO ENVIA DATOS';rows=buildProcessTiming([noDocs],params,now).sla.rows;assert.equal(rows.filter(r=>r.phase==='docs').length,1);assert.equal(rows.find(r=>r.phase==='docs').delay_hours,31);assert.equal(rows.find(r=>r.phase==='docs').open,true);
+console.log('V23.23 OK: 8AM Guatemala, exact boundary, midnight/year, 3 phases, reentry, unknown, historical period, pending PDFs, no delivery.');

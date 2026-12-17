@@ -1,4 +1,5 @@
 // V23.21: read-only diagnosis of elapsed waiting time, not employee working hours.
+import {deadlineRows,summarizeDeadlines} from './process-deadlines.js';
 import {localDateKey} from './credit-analytics.js';
 export const PROCEDURES = [
  ['p1','Revisión de Precalificación','Administrador'],
@@ -112,9 +113,17 @@ function diagnose(r,range,now,pending){
  return {rows,invalid,truncated,missingMilestones};
 }
 export function buildProcessTiming(records,params={},now=new Date(),pendingFor=()=>null){
- const range=timingRange(params,now),rows=[];let scanned=0,truncated=0,invalid=0,missingMilestones=0;
- for(const r of records){if(range.seller_id&&String(r.vendedor_id||'')!==range.seller_id)continue;scanned++;const d=diagnose(r,range,now,pendingFor(r));rows.push(...d.rows);invalid+=d.invalid;truncated+=Number(d.truncated);missingMilestones+=d.missingMilestones.length;}
+ const range=timingRange(params,now),rows=[],slaRows=[];let scanned=0,truncated=0,invalid=0,missingMilestones=0;
+ for(const r of records){if(range.seller_id&&String(r.vendedor_id||'')!==range.seller_id)continue;scanned++;const d=diagnose(r,{...range,begin:-Infinity},now,pendingFor(r));// When the seller flags missing documents before ratification, the current step changes
+ // inside the same seller commitment. Its known start remains the offer date, not the flag date.
+ let slaInput=d.rows;
+ if(range.cutoff===now.valueOf()&&r.stage3?.status==='CLIENTE NO ENVIA DATOS'){
+  const a=d.rows.find(x=>x.procedure==='ratify'&&x.start_at&&x.status==='Sin fecha suficiente'&&x.outcome==='Historial no coincide con estado vigente');
+  const b=d.rows.find(x=>x.procedure==='p2send'&&x.status==='Pendiente sin fecha');
+  if(a&&b)slaInput=d.rows.filter(x=>x!==b).map(x=>x===a?{...x,status:'Pendiente',hours:hours(Date.parse(x.start_at),range.cutoff),outcome:'En espera de documentos al corte'}:x);
+ }
+ slaRows.push(...deadlineRows(slaInput,range));rows.push(...d.rows.filter(x=>x.start_at?Date.parse(x.start_at)<=range.cutoff&&(x.end_at?Date.parse(x.end_at):range.cutoff)>=range.begin:x.end_at?Date.parse(x.end_at)>=range.begin:true));invalid+=d.invalid;truncated+=Number(d.truncated);missingMilestones+=d.missingMilestones.length;}
  const summary=PROCEDURES.map(p=>{const all=rows.filter(r=>r.procedure===p.id),done=all.filter(r=>r.status==='Atendido'&&r.hours!==null),open=all.filter(r=>r.status==='Pendiente'),unknown=all.filter(r=>['Sin fecha suficiente','Pendiente sin fecha'].includes(r.status));const values=done.map(r=>r.hours).sort((a,b)=>a-b);const avg=values.length?Math.round(values.reduce((a,b)=>a+b,0)/values.length*100)/100:null;return {...p,completed:done.length,pending:open.length,pending_unknown:all.filter(r=>r.status==='Pendiente sin fecha').length,unknown:unknown.length,interrupted:all.filter(r=>r.status==='Interrumpido').length,average_hours:avg,p90_hours:values.length?values[Math.ceil(values.length*.9)-1]:null,max_hours:values.length?values.at(-1):null,pending_max_hours:open.length?open.reduce((n,r)=>Math.max(n,r.hours),0):null,completed_over:done.filter(r=>r.over_target).length,pending_over:open.filter(r=>r.over_target).length};});
  rows.sort((a,b)=>Number(b.status==='Pendiente')-Number(a.status==='Pendiente')||(b.hours??-1)-(a.hours??-1)||a.case_id.localeCompare(b.case_id));
- return {ok:true,from:range.from,to:range.to,seller_id:range.seller_id,target_hours:range.target_hours,as_of:iso(range.cutoff),timezone:'America/Guatemala',records_scanned:scanned,quality:{truncated_histories:truncated,invalid_timestamps:invalid,undated_current_milestones:missingMilestones,unknown_intervals:rows.filter(r=>r.hours===null).length,historical_reconstruction:range.cutoff!==now.valueOf()},summary,rows};
+ return {ok:true,from:range.from,to:range.to,seller_id:range.seller_id,target_hours:range.target_hours,as_of:iso(range.cutoff),timezone:'America/Guatemala',records_scanned:scanned,quality:{truncated_histories:truncated,invalid_timestamps:invalid,undated_current_milestones:missingMilestones,unknown_intervals:rows.filter(r=>r.hours===null).length,historical_reconstruction:range.cutoff!==now.valueOf()},summary,rows,sla:{rule:"next_day_08_gt",rows:slaRows.sort((a,b)=>Number(b.open&&b.late)-Number(a.open&&a.late)||Number(b.late)-Number(a.late)||(b.delay_hours??-1)-(a.delay_hours??-1)||a.case_id.localeCompare(b.case_id)),summary:summarizeDeadlines(slaRows)}};
 }
