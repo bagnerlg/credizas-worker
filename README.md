@@ -1,3 +1,9 @@
+# CrediZas V23.22 — Atrasos administrativos en lenguaje claro
+
+Continuidad sobre V23.21. Vista prioritaria de pendientes atrasados y respuestas tardías, resumen por acción, detalle técnico plegable y Excel con hoja Prioridades. Motor de medición, API y Wrangler intactos. Ver `README_V23.22_ATRASOS_ADMINISTRATIVOS.md`.
+
+---
+
 # CrediZas V23.21 — Diagnóstico de tiempos de proceso
 
 Continuidad sobre V23.20. Nuevo reporte de tiempos por procedimiento, responsables, pendientes, retrasos y Excel de tres hojas. Ver `README_V23.21_DIAGNOSTICO_TIEMPOS.md`.
