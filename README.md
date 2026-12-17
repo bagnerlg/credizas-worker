@@ -1,3 +1,9 @@
+# CrediZas V23.21 — Diagnóstico de tiempos de proceso
+
+Continuidad sobre V23.20. Nuevo reporte de tiempos por procedimiento, responsables, pendientes, retrasos y Excel de tres hojas. Ver `README_V23.21_DIAGNOSTICO_TIEMPOS.md`.
+
+---
+
 # CrediZas V23.20 — Integración gerencial ZASCONTROL
 
 Continuidad sobre V23.19. Tres recursos GET agregados, conciliación actividad/cohorte, snapshots temporales sin escrituras, contrato y verificador PowerShell. Ver `README_V23.20_ZASCONTROL_GERENCIAL.md`.
